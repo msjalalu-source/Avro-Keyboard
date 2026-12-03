@@ -21,7 +21,7 @@ class MainActivity : Activity() {
         box.setPadding(pad, pad, pad, pad)
 
         val info = TextView(this)
-        info.text = "Avro Mobile\n\n১. প্রথম বাটন চেপে কিবোর্ডটি চালু করুন।\n২. দ্বিতীয় বাটন চেপে এই কিবোর্ড বেছে নিন।\n৩. নিচের ঘরে টাইপ করে দেখুন।\n"
+        info.text = "Avro Mobile\n\n১. প্রথম বাটন চেপে কিবোর্ডটি চালু করুন।\n২. দ্বিতীয় বাটন চেপে এই কিবোর্ড বেছে নিন।\n৩. নিচের ঘরে টাইপ করে দেখুন।\n\nফিজিক্যাল কিবোর্ডে:\nLeft Alt + Space = বাংলা/ইংরেজি পরিবর্তন\nLeft Alt + L = লেআউট পরিবর্তন\n"
         info.textSize = 16f
 
         val b1 = Button(this)

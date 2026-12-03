@@ -8,6 +8,7 @@ import android.inputmethodservice.InputMethodService
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
@@ -15,6 +16,7 @@ import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.LinearLayout
+import android.widget.Toast
 import android.widget.TextView
 import org.json.JSONObject
 
@@ -229,6 +231,79 @@ class AvroIME : InputMethodService() {
         l.addView(enter)
         return l
     }
+
+    // ---------- physical keyboard support ----------
+    private var banglaOn = true
+
+    private fun layoutKeyName(keyCode: Int): String? {
+        if (keyCode >= KeyEvent.KEYCODE_A && keyCode <= KeyEvent.KEYCODE_Z) {
+            return ('A' + (keyCode - KeyEvent.KEYCODE_A)).toString()
+        }
+        if (keyCode >= KeyEvent.KEYCODE_0 && keyCode <= KeyEvent.KEYCODE_9) {
+            return (keyCode - KeyEvent.KEYCODE_0).toString()
+        }
+        return when (keyCode) {
+            KeyEvent.KEYCODE_GRAVE -> "OEM3"
+            KeyEvent.KEYCODE_MINUS -> "MINUS"
+            KeyEvent.KEYCODE_EQUALS -> "PLUS"
+            KeyEvent.KEYCODE_LEFT_BRACKET -> "OEM4"
+            KeyEvent.KEYCODE_RIGHT_BRACKET -> "OEM6"
+            KeyEvent.KEYCODE_BACKSLASH -> "OEM5"
+            KeyEvent.KEYCODE_SEMICOLON -> "OEM1"
+            KeyEvent.KEYCODE_APOSTROPHE -> "OEM7"
+            KeyEvent.KEYCODE_COMMA -> "COMMA"
+            KeyEvent.KEYCODE_PERIOD -> "PERIOD"
+            KeyEvent.KEYCODE_SLASH -> "OEM2"
+            else -> null
+        }
+    }
+
+    private fun leftAlt(event: KeyEvent): Boolean =
+        (event.metaState and KeyEvent.META_ALT_LEFT_ON) != 0
+
+    private fun plainTyping(event: KeyEvent): Boolean =
+        !event.isCtrlPressed && !event.isMetaPressed && !leftAlt(event)
+
+    private fun toggleBangla() {
+        banglaOn = !banglaOn
+        val msg = if (banglaOn && layouts.isNotEmpty()) "Bangla: " + layouts[current].name else if (banglaOn) "Bangla" else "English"
+        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun cycleLayout() {
+        if (layouts.isEmpty()) return
+        current = (current + 1) % layouts.size
+        getSharedPreferences("avro", MODE_PRIVATE).edit().putInt("layout", current).apply()
+        render()
+        Toast.makeText(this, layouts[current].name, Toast.LENGTH_SHORT).show()
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (leftAlt(event) && !event.isCtrlPressed) {
+            if (keyCode == KeyEvent.KEYCODE_SPACE) {
+                toggleBangla()
+                return true
+            }
+            if (keyCode == KeyEvent.KEYCODE_L) {
+                cycleLayout()
+                return true
+            }
+        }
+        if (!banglaOn || layouts.isEmpty() || !plainTyping(event)) return super.onKeyDown(keyCode, event)
+        val name = layoutKeyName(keyCode) ?: return super.onKeyDown(keyCode, event)
+        val altGr = (event.metaState and KeyEvent.META_ALT_RIGHT_ON) != 0
+        val mod = (if (event.isShiftPressed) 1 else 0) + (if (altGr) 2 else 0)
+        val ch = layouts[current].keys[name]?.get(mod) ?: ""
+        if (ch.isNotEmpty()) currentInputConnection?.commitText(ch, 1)
+        return true
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (leftAlt(event) && (keyCode == KeyEvent.KEYCODE_SPACE || keyCode == KeyEvent.KEYCODE_L)) return true
+        if (banglaOn && layouts.isNotEmpty() && plainTyping(event) && layoutKeyName(keyCode) != null) return true
+        return super.onKeyUp(keyCode, event)
+    }
+    // ---------- end physical keyboard support ----------
 
     private fun shown(s: String): String = when (s) {
         "\u200c" -> "ZWNJ"
