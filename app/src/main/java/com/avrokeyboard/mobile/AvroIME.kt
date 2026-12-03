@@ -1,0 +1,265 @@
+package com.avrokeyboard.mobile
+
+import android.content.Context
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
+import android.inputmethodservice.InputMethodService
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.LinearLayout
+import android.widget.TextView
+import org.json.JSONObject
+
+class AvroIME : InputMethodService() {
+
+    private class KeyLayout(val name: String, val keys: Map<String, List<String>>)
+
+    private val rowNumbers = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
+    private val rowTop = listOf("Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P")
+    private val rowMid = listOf("A", "S", "D", "F", "G", "H", "J", "K", "L")
+    private val rowLow = listOf("Z", "X", "C", "V", "B", "N", "M", "COMMA", "PERIOD")
+    private val rowExtra = listOf("OEM3", "MINUS", "PLUS", "OEM4", "OEM6", "OEM5", "OEM1", "OEM7", "OEM2")
+
+    private var layouts: List<KeyLayout> = emptyList()
+    private var current = 0
+    private var shift = false
+    private var alt = false
+    private var board: LinearLayout? = null
+    private val ui = Handler(Looper.getMainLooper())
+
+    private val repeatDelete = object : Runnable {
+        override fun run() {
+            deleteOne()
+            ui.postDelayed(this, 50)
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        layouts = loadLayouts()
+        current = getSharedPreferences("avro", MODE_PRIVATE).getInt("layout", 0)
+        if (current !in layouts.indices) current = 0
+    }
+
+    override fun onCreateInputView(): View {
+        val b = LinearLayout(this)
+        b.orientation = LinearLayout.VERTICAL
+        b.setBackgroundColor(0xFF1E272C.toInt())
+        b.setPadding(dp(3), dp(4), dp(3), dp(4))
+        board = b
+        render()
+        return b
+    }
+
+    override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
+        super.onStartInputView(info, restarting)
+        shift = false
+        alt = false
+        render()
+    }
+
+    private fun loadLayouts(): List<KeyLayout> {
+        val result = ArrayList<KeyLayout>()
+        val files = assets.list("layouts")?.filter { it.endsWith(".json") }?.sorted() ?: return result
+        for (f in files) {
+            try {
+                val text = assets.open("layouts/$f").bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val obj = JSONObject(text)
+                val keysObj = obj.getJSONObject("keys")
+                val map = HashMap<String, List<String>>()
+                for (k in keysObj.keys()) {
+                    val arr = keysObj.getJSONArray(k)
+                    map[k] = List(4) { i -> if (i < arr.length()) arr.getString(i) else "" }
+                }
+                result.add(KeyLayout(obj.getString("name"), map))
+            } catch (e: Exception) {
+                // skip a broken layout file
+            }
+        }
+        return result
+    }
+
+    private fun render() {
+        val b = board ?: return
+        b.removeAllViews()
+        if (layouts.isEmpty()) {
+            val msg = makeKey("Layout files not found", 1f, 0xFF37474F.toInt())
+            b.addView(newRow().also { it.addView(msg) })
+            return
+        }
+        val lay = layouts[current]
+        b.addView(row(lay, rowNumbers, 0f))
+        b.addView(row(lay, rowTop, 0f))
+        b.addView(row(lay, rowMid, 0.5f))
+        b.addView(lowRow(lay))
+        b.addView(row(lay, rowExtra, 0.5f))
+        b.addView(bottomRow(lay))
+    }
+
+    private fun newRow(): LinearLayout {
+        val l = LinearLayout(this)
+        l.orientation = LinearLayout.HORIZONTAL
+        l.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44))
+        return l
+    }
+
+    private fun spacer(w: Float): View {
+        val v = View(this)
+        v.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, w)
+        return v
+    }
+
+    private fun row(lay: KeyLayout, names: List<String>, pad: Float): LinearLayout {
+        val l = newRow()
+        if (pad > 0f) l.addView(spacer(pad))
+        for (n in names) l.addView(charKey(lay, n, 1f))
+        if (pad > 0f) l.addView(spacer(pad))
+        return l
+    }
+
+    private fun lowRow(lay: KeyLayout): LinearLayout {
+        val l = newRow()
+        for (n in rowLow) l.addView(charKey(lay, n, 1f))
+        l.addView(backKey())
+        return l
+    }
+
+    private fun charKey(lay: KeyLayout, name: String, w: Float): TextView {
+        val mod = (if (shift) 1 else 0) + (if (alt) 2 else 0)
+        val ch = lay.keys[name]?.get(mod) ?: ""
+        val t = makeKey(shown(ch), w, 0xFF37474F.toInt())
+        if (ch.isNotEmpty()) {
+            t.setOnClickListener { v ->
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                currentInputConnection?.commitText(ch, 1)
+                if (shift || alt) {
+                    shift = false
+                    alt = false
+                    render()
+                }
+            }
+        } else {
+            t.alpha = 0.4f
+        }
+        return t
+    }
+
+    private fun backKey(): TextView {
+        val t = makeKey("Del", 1.5f, 0xFF546E7A.toInt())
+        t.textSize = 13f
+        t.setOnTouchListener { v, e ->
+            when (e.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    deleteOne()
+                    ui.postDelayed(repeatDelete, 400)
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> ui.removeCallbacks(repeatDelete)
+            }
+            false
+        }
+        return t
+    }
+
+    private fun deleteOne() {
+        val ic = currentInputConnection ?: return
+        val sel = ic.getSelectedText(0)
+        if (sel != null && sel.isNotEmpty()) {
+            ic.commitText("", 1)
+        } else {
+            ic.deleteSurroundingText(1, 0)
+        }
+    }
+
+    private fun bottomRow(lay: KeyLayout): LinearLayout {
+        val l = newRow()
+        val on = 0xFF00897B.toInt()
+        val off = 0xFF546E7A.toInt()
+
+        val s = makeKey("Shift", 1.4f, if (shift) on else off)
+        s.textSize = 13f
+        s.setOnClickListener {
+            shift = !shift
+            render()
+        }
+
+        val a = makeKey("Alt", 1.2f, if (alt) on else off)
+        a.textSize = 13f
+        a.setOnClickListener {
+            alt = !alt
+            render()
+        }
+
+        val pick = makeKey("Kbd", 1.2f, off)
+        pick.textSize = 13f
+        pick.setOnClickListener {
+            (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
+        }
+
+        val name = makeKey(lay.name, 2.2f, off)
+        name.textSize = 12f
+        name.setOnClickListener {
+            current = (current + 1) % layouts.size
+            getSharedPreferences("avro", MODE_PRIVATE).edit().putInt("layout", current).apply()
+            render()
+        }
+
+        val space = makeKey("", 3.2f, 0xFF37474F.toInt())
+        space.setOnClickListener { currentInputConnection?.commitText(" ", 1) }
+
+        val enter = makeKey("Enter", 1.4f, off)
+        enter.textSize = 13f
+        enter.setOnClickListener {
+            if (!sendDefaultEditorAction(true)) currentInputConnection?.commitText("\n", 1)
+        }
+
+        l.addView(s)
+        l.addView(a)
+        l.addView(pick)
+        l.addView(name)
+        l.addView(space)
+        l.addView(enter)
+        return l
+    }
+
+    private fun shown(s: String): String = when (s) {
+        "\u200c" -> "ZWNJ"
+        "\u200d" -> "ZWJ"
+        else -> s
+    }
+
+    private fun makeKey(text: String, w: Float, color: Int): TextView {
+        val t = TextView(this)
+        t.text = text
+        t.gravity = Gravity.CENTER
+        t.textSize = 18f
+        t.maxLines = 1
+        t.setTextColor(Color.WHITE)
+        t.isClickable = true
+        val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, w)
+        lp.setMargins(dp(2), dp(2), dp(2), dp(2))
+        t.layoutParams = lp
+        val sd = StateListDrawable()
+        sd.addState(intArrayOf(android.R.attr.state_pressed), shape(0xFF90A4AE.toInt()))
+        sd.addState(intArrayOf(), shape(color))
+        t.background = sd
+        return t
+    }
+
+    private fun shape(c: Int): GradientDrawable {
+        val g = GradientDrawable()
+        g.setColor(c)
+        g.cornerRadius = dp(6).toFloat()
+        return g
+    }
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+}
