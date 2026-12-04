@@ -141,7 +141,7 @@ class AvroIME : InputMethodService() {
         if (ch.isNotEmpty()) {
             t.setOnClickListener { v ->
                 v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                currentInputConnection?.commitText(ch, 1)
+                typeBangla(ch)
                 if (shift || alt) {
                     shift = false
                     alt = false
@@ -193,11 +193,17 @@ class AvroIME : InputMethodService() {
             render()
         }
 
-        val a = makeKey("Alt", 1.2f, if (alt) on else off)
-        a.textSize = 13f
-        a.setOnClickListener {
-            alt = !alt
-            render()
+        val khanda = makeKey(if (banglaOn) "\u09CE" else "", 1f, off)
+        val taka = makeKey(if (banglaOn) "\u09F3" else "", 1f, off)
+        for ((k, c) in listOf(khanda to "\u09CE", taka to "\u09F3")) {
+            if (banglaOn) {
+                k.setOnClickListener { v ->
+                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    currentInputConnection?.commitText(c, 1)
+                }
+            } else {
+                k.alpha = 0.4f
+            }
         }
 
         val pick = makeKey("Kbd", 1.2f, off)
@@ -206,11 +212,11 @@ class AvroIME : InputMethodService() {
             (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
         }
 
-        val name = makeKey(if (banglaOn) "বাংলা" else "English", 2.2f, if (banglaOn) on else off)
+        val name = makeKey(if (banglaOn) lay.name else "English", 2.2f, if (banglaOn) on else off)
         name.textSize = 13f
         name.setOnClickListener { toggleBangla() }
 
-        val space = makeKey("", 3.2f, 0xFF37474F.toInt())
+        val space = makeKey("", 2.4f, 0xFF37474F.toInt())
         space.setOnClickListener { currentInputConnection?.commitText(" ", 1) }
 
         val enter = makeKey("Enter", 1.4f, off)
@@ -220,7 +226,8 @@ class AvroIME : InputMethodService() {
         }
 
         l.addView(s)
-        l.addView(a)
+        l.addView(khanda)
+        l.addView(taka)
         l.addView(pick)
         l.addView(name)
         l.addView(space)
@@ -261,9 +268,17 @@ class AvroIME : InputMethodService() {
         !event.isCtrlPressed && !event.isMetaPressed && !leftAlt(event)
 
     private fun toggleBangla() {
-        banglaOn = !banglaOn
+        // mode cycle: English -> first layout -> next layout ... -> English
+        if (!banglaOn) {
+            banglaOn = true
+            current = 0
+        } else if (current + 1 < layouts.size) {
+            current++
+        } else {
+            banglaOn = false
+        }
         render()
-        val msg = if (banglaOn && layouts.isNotEmpty()) "Bangla: " + layouts[current].name else if (banglaOn) "Bangla" else "English"
+        val msg = if (banglaOn && layouts.isNotEmpty()) layouts[current].name else "English"
         Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
     }
 
@@ -279,7 +294,7 @@ class AvroIME : InputMethodService() {
         val altGr = (event.metaState and KeyEvent.META_ALT_RIGHT_ON) != 0
         val mod = (if (event.isShiftPressed) 1 else 0) + (if (altGr) 2 else 0)
         val ch = layouts[current].keys[name]?.get(mod) ?: ""
-        if (ch.isNotEmpty()) currentInputConnection?.commitText(ch, 1)
+        if (ch.isNotEmpty()) typeBangla(ch)
         return true
     }
 
@@ -324,6 +339,43 @@ class AvroIME : InputMethodService() {
             return if ((mod and 2) != 0) "" else englishChar(name, (mod and 1) != 0)
         }
         return lay.keys[name]?.get(mod) ?: ""
+    }
+
+    // kar sign -> full vowel (used at word start, after space, after a vowel, after hasanta)
+    private val karToVowel = mapOf(
+        "\u09BE" to "\u0986",
+        "\u09BF" to "\u0987",
+        "\u09C0" to "\u0988",
+        "\u09C1" to "\u0989",
+        "\u09C2" to "\u098A",
+        "\u09C3" to "\u098B",
+        "\u09C7" to "\u098F",
+        "\u09C8" to "\u0990",
+        "\u09CB" to "\u0993",
+        "\u09CC" to "\u0994"
+    )
+
+    private fun isConsonantLike(c: Char): Boolean =
+        (c in '\u0995'..'\u09B9') || c == '\u09DC' || c == '\u09DD' || c == '\u09DF' ||
+            c == '\u09BC' || c == '\u0981'
+
+    private fun typeBangla(ch: String) {
+        val ic = currentInputConnection ?: return
+        val vowel = karToVowel[ch]
+        if (vowel == null) {
+            ic.commitText(ch, 1)
+            return
+        }
+        val before = ic.getTextBeforeCursor(1, 0)
+        val prev: Char? = if (before != null && before.isNotEmpty()) before[0] else null
+        if (prev == '\u09CD') {
+            ic.deleteSurroundingText(1, 0)
+            ic.commitText(vowel, 1)
+        } else if (prev != null && isConsonantLike(prev)) {
+            ic.commitText(ch, 1)
+        } else {
+            ic.commitText(vowel, 1)
+        }
     }
 
     // ---------- end physical keyboard support ----------
