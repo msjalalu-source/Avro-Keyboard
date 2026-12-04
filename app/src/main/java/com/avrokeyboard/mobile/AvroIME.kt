@@ -136,7 +136,7 @@ class AvroIME : InputMethodService() {
 
     private fun charKey(lay: KeyLayout, name: String, w: Float): TextView {
         val mod = (if (shift) 1 else 0) + (if (alt) 2 else 0)
-        val ch = lay.keys[name]?.get(mod) ?: ""
+        val ch = charFor(lay, name, mod)
         val t = makeKey(shown(ch), w, 0xFF37474F.toInt())
         if (ch.isNotEmpty()) {
             t.setOnClickListener { v ->
@@ -206,13 +206,9 @@ class AvroIME : InputMethodService() {
             (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
         }
 
-        val name = makeKey(lay.name, 2.2f, off)
-        name.textSize = 12f
-        name.setOnClickListener {
-            current = (current + 1) % layouts.size
-            getSharedPreferences("avro", MODE_PRIVATE).edit().putInt("layout", current).apply()
-            render()
-        }
+        val name = makeKey(if (banglaOn) "বাংলা" else "English", 2.2f, if (banglaOn) on else off)
+        name.textSize = 13f
+        name.setOnClickListener { toggleBangla() }
 
         val space = makeKey("", 3.2f, 0xFF37474F.toInt())
         space.setOnClickListener { currentInputConnection?.commitText(" ", 1) }
@@ -266,26 +262,15 @@ class AvroIME : InputMethodService() {
 
     private fun toggleBangla() {
         banglaOn = !banglaOn
+        render()
         val msg = if (banglaOn && layouts.isNotEmpty()) "Bangla: " + layouts[current].name else if (banglaOn) "Bangla" else "English"
         Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
-    }
-
-    private fun cycleLayout() {
-        if (layouts.isEmpty()) return
-        current = (current + 1) % layouts.size
-        getSharedPreferences("avro", MODE_PRIVATE).edit().putInt("layout", current).apply()
-        render()
-        Toast.makeText(this, layouts[current].name, Toast.LENGTH_SHORT).show()
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (leftAlt(event) && !event.isCtrlPressed) {
             if (keyCode == KeyEvent.KEYCODE_SPACE) {
                 toggleBangla()
-                return true
-            }
-            if (keyCode == KeyEvent.KEYCODE_L) {
-                cycleLayout()
                 return true
             }
         }
@@ -299,10 +284,48 @@ class AvroIME : InputMethodService() {
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
-        if (leftAlt(event) && (keyCode == KeyEvent.KEYCODE_SPACE || keyCode == KeyEvent.KEYCODE_L)) return true
+        if (leftAlt(event) && keyCode == KeyEvent.KEYCODE_SPACE) return true
         if (banglaOn && layouts.isNotEmpty() && plainTyping(event) && layoutKeyName(keyCode) != null) return true
         return super.onKeyUp(keyCode, event)
     }
+    private fun englishChar(name: String, shifted: Boolean): String {
+        if (name.length == 1 && name[0].isLetter()) {
+            return if (shifted) name.uppercase() else name.lowercase()
+        }
+        val p = when (name) {
+            "1" -> "1!"
+            "2" -> "2@"
+            "3" -> "3#"
+            "4" -> "4\$"
+            "5" -> "5%"
+            "6" -> "6^"
+            "7" -> "7&"
+            "8" -> "8*"
+            "9" -> "9("
+            "0" -> "0)"
+            "OEM3" -> "`~"
+            "MINUS" -> "-_"
+            "PLUS" -> "=+"
+            "OEM4" -> "[{"
+            "OEM6" -> "]}"
+            "OEM5" -> "\\|"
+            "OEM1" -> ";:"
+            "OEM7" -> "'\""
+            "COMMA" -> ",<"
+            "PERIOD" -> ".>"
+            "OEM2" -> "/?"
+            else -> return ""
+        }
+        return if (shifted) p.substring(1, 2) else p.substring(0, 1)
+    }
+
+    private fun charFor(lay: KeyLayout, name: String, mod: Int): String {
+        if (!banglaOn) {
+            return if ((mod and 2) != 0) "" else englishChar(name, (mod and 1) != 0)
+        }
+        return lay.keys[name]?.get(mod) ?: ""
+    }
+
     // ---------- end physical keyboard support ----------
 
     private fun shown(s: String): String = when (s) {
