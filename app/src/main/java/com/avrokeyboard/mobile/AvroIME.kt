@@ -47,6 +47,14 @@ class AvroIME : InputMethodService() {
     override fun onCreate() {
         super.onCreate()
         layouts = loadLayouts()
+        try {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            cm.addPrimaryClipChangedListener {
+                readClipboard()
+                render()
+            }
+        } catch (e: Exception) {
+        }
         current = getSharedPreferences("avro", MODE_PRIVATE).getInt("layout", 0)
         if (current !in layouts.indices) current = 0
     }
@@ -63,6 +71,13 @@ class AvroIME : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        karPhase = 0
+        karKar = null
+        val itype = info?.inputType ?: 0
+        val icls = itype and android.text.InputType.TYPE_MASK_CLASS
+        val ivar = itype and android.text.InputType.TYPE_MASK_VARIATION
+        hideClips = (icls == android.text.InputType.TYPE_CLASS_TEXT && (ivar == android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD || ivar == android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD || ivar == android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)) || (icls == android.text.InputType.TYPE_CLASS_NUMBER && ivar == android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD)
+        readClipboard()
         shift = false
         alt = false
         render()
@@ -90,6 +105,11 @@ class AvroIME : InputMethodService() {
     }
 
     private var numOpen = false
+    private var symOpen = false
+    private val clips = ArrayList<String>()
+    private var hideClips = false
+    private var karPhase = 0
+    private var karKar: String? = null
 
     private fun roundShape(c: Int): GradientDrawable {
         val g = GradientDrawable()
@@ -162,27 +182,90 @@ class AvroIME : InputMethodService() {
         return f
     }
 
+    private fun clipChip(t: String): View {
+        val s = t.trim().replace("\n", " ")
+        val short = if (s.codePointCount(0, s.length) > 3) s.substring(0, s.offsetByCodePoints(0, 3)) + "\u2026" else s
+        val v = TextView(this)
+        v.text = short
+        v.textSize = 12f
+        v.maxLines = 1
+        v.gravity = Gravity.CENTER
+        v.setTextColor(0xFFEDEDED.toInt())
+        v.background = keyDrawable(0xFF2C2C2E.toInt())
+        v.isClickable = true
+        val lp = LinearLayout.LayoutParams(0, dp(22), 1f)
+        lp.gravity = Gravity.CENTER_VERTICAL
+        lp.setMargins(dp(2), 0, dp(2), 0)
+        v.layoutParams = lp
+        v.setOnClickListener { x ->
+            x.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            commitRaw(t)
+        }
+        return v
+    }
+
     private fun arrowRow(): LinearLayout {
         val l = LinearLayout(this)
         l.orientation = LinearLayout.HORIZONTAL
-        l.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(26))
-        l.addView(spacer(1f))
-        val a = TextView(this)
-        a.text = if (numOpen) "\u25BC" else "\u25B2"
-        a.gravity = Gravity.CENTER
-        a.textSize = 14f
-        a.setTextColor(0xFFB0B0B0.toInt())
-        a.layoutParams = LinearLayout.LayoutParams(dp(48), ViewGroup.LayoutParams.MATCH_PARENT)
-        a.setOnClickListener {
-            numOpen = !numOpen
-            render()
+        l.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(30))
+        var n = 0
+        if (!hideClips) {
+            for (c in clips) {
+                if (n >= 3) break
+                l.addView(clipChip(c))
+                n++
+            }
         }
-        l.addView(a)
+        l.addView(spacer((9 - n).toFloat()))
+        if (symOpen) {
+            l.addView(spacer(1f))
+        } else {
+            val a = TextView(this)
+            a.text = if (numOpen) "\u25BC" else "\u25B2"
+            a.gravity = Gravity.CENTER
+            a.textSize = 8f
+            a.setTextColor(0xFFB0B0B0.toInt())
+            val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+            lp.setMargins(dp(2), 0, dp(2), 0)
+            a.layoutParams = lp
+            a.setOnClickListener {
+                numOpen = !numOpen
+                render()
+            }
+            l.addView(a)
+        }
+        return l
+    }
+
+
+    private fun addClip(t: String) {
+        if (t.isBlank()) return
+        clips.remove(t)
+        clips.add(0, t)
+        while (clips.size > 5) clips.removeAt(clips.size - 1)
+    }
+
+    private fun readClipboard() {
+        try {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            val clip = cm.primaryClip ?: return
+            if (clip.itemCount == 0) return
+            val t = clip.getItemAt(0).coerceToText(this)?.toString() ?: return
+            addClip(t)
+        } catch (e: Exception) {
+        }
+    }
+
+    private fun symKeys(chars: List<String>): LinearLayout {
+        val l = newRow()
+        for (c in chars) l.addView(cornerKey(c, "", 1f) { commitRaw(c) })
         return l
     }
 
     private fun render() {
         // DARK_KEYS
+        // SYM_KEY
+        // CLIP_STRIP
         val b = board ?: return
         b.removeAllViews()
         if (layouts.isEmpty()) {
@@ -192,15 +275,21 @@ class AvroIME : InputMethodService() {
         }
         val lay = layouts[current]
         b.addView(arrowRow())
-        if (numOpen) {
-            b.addView(row(lay, rowNumbers, 0f))
-            b.addView(row(lay, rowExtra, 0.5f))
+        if (symOpen) {
+            val digits = if (banglaOn) "\u09E7\u09E8\u09E9\u09EA\u09EB\u09EC\u09ED\u09EE\u09EF\u09E6" else "1234567890"
+            b.addView(symKeys(digits.map { it.toString() }))
+            b.addView(symKeys(listOf("@", "#", if (banglaOn) "\u09F3" else "\$", "%", "&", "*", "-", "+", "(", ")")))
+            b.addView(symKeys(listOf("!", "?", "\"", "'", ":", ";", "/", ",", "~", "^")))
+            b.addView(symKeys(if (banglaOn) listOf("[", "]", "{", "}", "<", ">", "=", "_", "\u09CE", "\u0983") else listOf("[", "]", "{", "}", "<", ">", "=", "_", "\\", "|")))
+        } else {
+            if (numOpen) b.addView(row(lay, rowNumbers, 0f))
+            b.addView(row(lay, rowTop, 0f))
+            b.addView(row(lay, rowMid, 0.5f))
+            b.addView(lowRow(lay))
         }
-        b.addView(row(lay, rowTop, 0f))
-        b.addView(row(lay, rowMid, 0.5f))
-        b.addView(lowRow(lay))
         b.addView(bottomRow(lay))
     }
+
 
 
     private fun newRow(): LinearLayout {
@@ -277,6 +366,14 @@ class AvroIME : InputMethodService() {
 
     private fun deleteOne() {
         val ic = currentInputConnection ?: return
+        if (karPhase == 1) {
+            ic.commitText("", 1)
+            karPhase = 0
+            karKar = null
+            return
+        }
+        karPhase = 0
+        karKar = null
         val sel = ic.getSelectedText(0)
         if (sel != null && sel.isNotEmpty()) {
             ic.commitText("", 1)
@@ -292,36 +389,45 @@ class AvroIME : InputMethodService() {
         val globe = plainKey("\uD83C\uDF10", 1.3f, dark, 20f)
         globe.setOnClickListener { toggleBangla() }
 
-        val space = plainKey(if (banglaOn) lay.name else "English", 4.2f, 0xFF2C2C2E.toInt(), 13f)
-        space.setTextColor(0xFF9E9E9E.toInt())
-        space.setOnClickListener { currentInputConnection?.commitText(" ", 1) }
+        val sw = plainKey(if (symOpen) (if (banglaOn) "\u0985\u0986" else "ABC") else "123", 1.3f, dark, 14f)
+        sw.setOnClickListener {
+            flushKar()
+            symOpen = !symOpen
+            render()
+        }
 
+        val space = plainKey(if (banglaOn) lay.name else "English", if (symOpen) 3.4f else 3.2f, 0xFF2C2C2E.toInt(), 13f)
+        space.setTextColor(0xFF9E9E9E.toInt())
+        space.setOnClickListener { commitRaw(" ") }
+
+        val sh = shift && !symOpen
         val dandaMain = if (banglaOn) "\u0964" else "."
         val dandaCorner = if (banglaOn) "." else "?"
-        val dm = if (shift) dandaCorner else dandaMain
-        val dc = if (shift) "" else dandaCorner
+        val dm = if (sh) dandaCorner else dandaMain
+        val dc = if (sh || symOpen) "" else dandaCorner
         val danda = cornerKey(dm, dc, 1f) {
-            currentInputConnection?.commitText(dm, 1)
+            commitRaw(dm)
             if (shift) {
                 shift = false
                 render()
             }
         }
 
-        val comma = charKey(lay, "COMMA", 1f)
-
         val enter = plainKey("\u21B5", 1.6f, dark, 22f)
         enter.setOnClickListener {
+            flushKar()
             if (!sendDefaultEditorAction(true)) currentInputConnection?.commitText("\n", 1)
         }
 
         l.addView(globe)
+        l.addView(sw)
         l.addView(space)
         l.addView(danda)
-        l.addView(comma)
+        if (symOpen) l.addView(backKey()) else l.addView(charKey(lay, "COMMA", 1f))
         l.addView(enter)
         return l
     }
+
 
 
     // ---------- physical keyboard support ----------
@@ -357,6 +463,7 @@ class AvroIME : InputMethodService() {
         !event.isCtrlPressed && !event.isMetaPressed && !leftAlt(event)
 
     private fun toggleBangla() {
+        flushKar()
         // mode cycle: English -> first layout -> next layout ... -> English
         if (!banglaOn) {
             banglaOn = true
@@ -448,24 +555,104 @@ class AvroIME : InputMethodService() {
         (c in '\u0995'..'\u09B9') || c == '\u09DC' || c == '\u09DD' || c == '\u09DF' ||
             c == '\u09BC' || c == '\u0981'
 
+    private fun isBnLetter(c: Char): Boolean =
+        (c in '\u0995'..'\u09B9') || c == '\u09DC' || c == '\u09DD' || c == '\u09DF'
+
+    private fun flushKar() {
+        val k = karKar
+        if (k != null && (karPhase == 1 || karPhase == 3)) currentInputConnection?.commitText(k, 1)
+        karPhase = 0
+        karKar = null
+    }
+
+    private fun commitRaw(s: String) {
+        flushKar()
+        currentInputConnection?.commitText(s, 1)
+    }
+
     private fun typeBangla(ch: String) {
+        // BIJOY_ORDER
+        // VOWEL_G_ONLY
         val ic = currentInputConnection ?: return
-        val vowel = karToVowel[ch]
-        if (vowel == null) {
-            ic.commitText(ch, 1)
+        val kar = karKar
+        if (kar != null && karPhase == 1) {
+            if (ch.length == 1 && isBnLetter(ch[0])) {
+                ic.commitText(ch + kar, 1)
+                karPhase = 2
+                return
+            }
+            flushKar()
+        } else if (kar != null && karPhase == 2) {
+            if (ch.startsWith("\u09CD")) {
+                ic.deleteSurroundingText(1, 0)
+                if (ch.length == 1) {
+                    ic.commitText(ch, 1)
+                    karPhase = 3
+                } else {
+                    ic.commitText(ch + kar, 1)
+                }
+                return
+            }
+            if (kar == "\u09C7" && ch == "\u09BE") {
+                ic.deleteSurroundingText(1, 0)
+                ic.commitText("\u09CB", 1)
+                karPhase = 0
+                karKar = null
+                return
+            }
+            if (kar == "\u09C7" && ch == "\u09D7") {
+                ic.deleteSurroundingText(1, 0)
+                ic.commitText("\u09CC", 1)
+                karPhase = 0
+                karKar = null
+                return
+            }
+            karPhase = 0
+            karKar = null
+        } else if (kar != null && karPhase == 3) {
+            if (ch.length == 1 && isBnLetter(ch[0])) {
+                ic.commitText(ch + kar, 1)
+                karPhase = 2
+                return
+            }
+            flushKar()
+        }
+
+        val before1 = ic.getTextBeforeCursor(1, 0)
+        val prev: Char? = if (before1 != null && before1.isNotEmpty()) before1[0] else null
+        val isPre = ch == "\u09BF" || ch == "\u09C7" || ch == "\u09C8"
+        if (isPre && prev != '\u09CD') {
+            karKar = ch
+            karPhase = 1
+            ic.setComposingText("\u25CC" + ch, 1)
             return
         }
-        val before = ic.getTextBeforeCursor(1, 0)
-        val prev: Char? = if (before != null && before.isNotEmpty()) before[0] else null
-        if (prev == '\u09CD') {
-            ic.deleteSurroundingText(1, 0)
-            ic.commitText(vowel, 1)
-        } else if (prev != null && isConsonantLike(prev)) {
-            ic.commitText(ch, 1)
-        } else {
-            ic.commitText(vowel, 1)
+        val vowel = karToVowel[ch]
+        if (vowel != null) {
+            if (prev == '\u09CD') {
+                ic.deleteSurroundingText(1, 0)
+                ic.commitText(vowel, 1)
+            } else {
+                ic.commitText(ch, 1)
+            }
+            return
         }
+        if (ch == "\u09B0\u09CD") {
+            val before = ic.getTextBeforeCursor(14, 0)?.toString() ?: ""
+            var i = before.length - 1
+            while (i >= 0 && before[i] in "\u09BE\u09BF\u09C0\u09C1\u09C2\u09C3\u09C7\u09C8\u09CB\u09CC\u09D7") i--
+            if (i >= 0 && isBnLetter(before[i])) {
+                var start = i
+                while (start >= 2 && before[start - 1] == '\u09CD' && isBnLetter(before[start - 2])) start -= 2
+                val n = before.length - start
+                ic.deleteSurroundingText(n, 0)
+                ic.commitText(ch + before.substring(start), 1)
+                return
+            }
+        }
+        ic.commitText(ch, 1)
     }
+
 
     // ---------- end physical keyboard support ----------
 
