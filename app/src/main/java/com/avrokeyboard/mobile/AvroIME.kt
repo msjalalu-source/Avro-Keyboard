@@ -275,7 +275,9 @@ class AvroIME : InputMethodService() {
         }
         val lay = layouts[current]
         b.addView(arrowRow())
-        if (symOpen) {
+        if (symOpen && banglaOn && lay.name == "Bijoy") {
+            bijoySymbolRows(b)
+        } else if (symOpen) {
             val digits = if (banglaOn) "\u09E7\u09E8\u09E9\u09EA\u09EB\u09EC\u09ED\u09EE\u09EF\u09E6" else "1234567890"
             b.addView(symKeys(digits.map { it.toString() }))
             b.addView(symKeys(listOf("@", "#", if (banglaOn) "\u09F3" else "\$", "%", "&", "*", "-", "+", "(", ")")))
@@ -291,6 +293,34 @@ class AvroIME : InputMethodService() {
     }
 
 
+
+    private fun bijoySymbolRows(b: LinearLayout) {
+        b.addView(symKeys("\u09E7\u09E8\u09E9\u09EA\u09EB\u09EC\u09ED\u09EE\u09EF\u09E6".map { it.toString() }))
+        val r2 = newRow()
+        r2.addView(spacer(0.5f))
+        for (c in listOf("!", "@", "#", "\u09F3", "%", "^", "&", "*")) r2.addView(cornerKey(c, "", 1f) { commitRaw(c) })
+        val khanda = if (shift) "\u0983" else "\u09CE"
+        val khandaCorner = if (shift) "" else "\u0983"
+        r2.addView(cornerKey(khanda, khandaCorner, 1f) {
+            commitRaw(khanda)
+            if (shift) {
+                shift = false
+                render()
+            }
+        })
+        r2.addView(spacer(0.5f))
+        b.addView(r2)
+        val r3 = newRow()
+        val sk = plainKey("\u21E7", 1.4f, if (shift) 0xFF00897B.toInt() else 0xFF1E1E20.toInt(), 22f)
+        sk.setOnClickListener {
+            shift = !shift
+            render()
+        }
+        r3.addView(sk)
+        for (c in listOf("(", ")", "-", "+", ":", ";", "\u0964")) r3.addView(cornerKey(c, "", 1f) { commitRaw(c) })
+        r3.addView(backKey())
+        b.addView(r3)
+    }
 
     private fun newRow(): LinearLayout {
         val l = LinearLayout(this)
@@ -419,6 +449,15 @@ class AvroIME : InputMethodService() {
             if (!sendDefaultEditorAction(true)) currentInputConnection?.commitText("\n", 1)
         }
 
+        if (banglaOn && lay.name == "Bijoy") {
+            l.addView(sw)
+            l.addView(globe)
+            l.addView(space)
+            l.addView(charKey(lay, "COMMA", 1f))
+            l.addView(charKey(lay, "OEM2", 1f))
+            l.addView(enter)
+            return l
+        }
         l.addView(globe)
         l.addView(sw)
         l.addView(space)
