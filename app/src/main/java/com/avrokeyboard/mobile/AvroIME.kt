@@ -54,7 +54,7 @@ class AvroIME : InputMethodService() {
     override fun onCreateInputView(): View {
         val b = LinearLayout(this)
         b.orientation = LinearLayout.VERTICAL
-        b.setBackgroundColor(0xFF1E272C.toInt())
+        b.setBackgroundColor(0xFF121212.toInt())
         b.setPadding(dp(3), dp(4), dp(3), dp(4))
         board = b
         render()
@@ -89,7 +89,100 @@ class AvroIME : InputMethodService() {
         return result
     }
 
+    private var numOpen = false
+
+    private fun roundShape(c: Int): GradientDrawable {
+        val g = GradientDrawable()
+        g.setColor(c)
+        g.cornerRadius = dp(8).toFloat()
+        return g
+    }
+
+    private fun keyDrawable(c: Int): StateListDrawable {
+        val sd = StateListDrawable()
+        sd.addState(intArrayOf(android.R.attr.state_pressed), roundShape(0xFF5A5A5E.toInt()))
+        sd.addState(intArrayOf(), roundShape(c))
+        return sd
+    }
+
+    private fun disp(s: String): String {
+        val t = shown(s)
+        if (t.isEmpty() || t == "ZWNJ" || t == "ZWJ") return t
+        val ty = Character.getType(t[0])
+        return if (ty == Character.NON_SPACING_MARK.toInt() || ty == Character.COMBINING_SPACING_MARK.toInt()) "\u25CC" + t else t
+    }
+
+    private fun plainKey(text: String, w: Float, color: Int, size: Float): TextView {
+        val t = TextView(this)
+        t.text = text
+        t.gravity = Gravity.CENTER
+        t.textSize = size
+        t.maxLines = 1
+        t.setTextColor(0xFFEDEDED.toInt())
+        t.isClickable = true
+        val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, w)
+        lp.setMargins(dp(2), dp(2), dp(2), dp(2))
+        t.layoutParams = lp
+        t.background = keyDrawable(color)
+        return t
+    }
+
+    private fun cornerKey(main: String, corner: String, w: Float, onTap: () -> Unit): View {
+        val f = android.widget.FrameLayout(this)
+        val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, w)
+        lp.setMargins(dp(2), dp(2), dp(2), dp(2))
+        f.layoutParams = lp
+        f.background = keyDrawable(0xFF2C2C2E.toInt())
+        f.isClickable = true
+        val m = TextView(this)
+        m.text = main
+        m.gravity = Gravity.CENTER
+        m.textSize = if (main.length > 2) 15f else 21f
+        m.maxLines = 1
+        m.setTextColor(0xFFEDEDED.toInt())
+        f.addView(m, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        if (corner.isNotEmpty()) {
+            val c = TextView(this)
+            c.text = corner
+            c.textSize = 11f
+            c.maxLines = 1
+            c.setTextColor(0xFFFFD54F.toInt())
+            val clp = android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END)
+            clp.setMargins(0, dp(3), dp(5), 0)
+            f.addView(c, clp)
+        }
+        if (main.isNotEmpty()) {
+            f.setOnClickListener { v ->
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                onTap()
+            }
+        } else {
+            f.alpha = 0.4f
+        }
+        return f
+    }
+
+    private fun arrowRow(): LinearLayout {
+        val l = LinearLayout(this)
+        l.orientation = LinearLayout.HORIZONTAL
+        l.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(26))
+        l.addView(spacer(1f))
+        val a = TextView(this)
+        a.text = if (numOpen) "\u25BC" else "\u25B2"
+        a.gravity = Gravity.CENTER
+        a.textSize = 14f
+        a.setTextColor(0xFFB0B0B0.toInt())
+        a.layoutParams = LinearLayout.LayoutParams(dp(48), ViewGroup.LayoutParams.MATCH_PARENT)
+        a.setOnClickListener {
+            numOpen = !numOpen
+            render()
+        }
+        l.addView(a)
+        return l
+    }
+
     private fun render() {
+        // DARK_KEYS
         val b = board ?: return
         b.removeAllViews()
         if (layouts.isEmpty()) {
@@ -98,18 +191,22 @@ class AvroIME : InputMethodService() {
             return
         }
         val lay = layouts[current]
-        b.addView(row(lay, rowNumbers, 0f))
+        b.addView(arrowRow())
+        if (numOpen) {
+            b.addView(row(lay, rowNumbers, 0f))
+            b.addView(row(lay, rowExtra, 0.5f))
+        }
         b.addView(row(lay, rowTop, 0f))
         b.addView(row(lay, rowMid, 0.5f))
         b.addView(lowRow(lay))
-        b.addView(row(lay, rowExtra, 0.5f))
         b.addView(bottomRow(lay))
     }
+
 
     private fun newRow(): LinearLayout {
         val l = LinearLayout(this)
         l.orientation = LinearLayout.HORIZONTAL
-        l.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44))
+        l.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50))
         return l
     }
 
@@ -129,34 +226,40 @@ class AvroIME : InputMethodService() {
 
     private fun lowRow(lay: KeyLayout): LinearLayout {
         val l = newRow()
-        for (n in rowLow) l.addView(charKey(lay, n, 1f))
+        val sk = plainKey("\u21E7", 1.4f, if (shift) 0xFF00897B.toInt() else 0xFF1E1E20.toInt(), 22f)
+        sk.setOnClickListener {
+            shift = !shift
+            render()
+        }
+        l.addView(sk)
+        for (n in listOf("Z", "X", "C", "V", "B", "N", "M")) l.addView(charKey(lay, n, 1f))
         l.addView(backKey())
         return l
     }
 
-    private fun charKey(lay: KeyLayout, name: String, w: Float): TextView {
+
+    private fun charKey(lay: KeyLayout, name: String, w: Float): View {
         val mod = (if (shift) 1 else 0) + (if (alt) 2 else 0)
         val ch = charFor(lay, name, mod)
-        val t = makeKey(shown(ch), w, 0xFF37474F.toInt())
-        if (ch.isNotEmpty()) {
-            t.setOnClickListener { v ->
-                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                typeBangla(ch)
-                if (shift || alt) {
-                    shift = false
-                    alt = false
-                    render()
-                }
-            }
-        } else {
-            t.alpha = 0.4f
+        var corner = ""
+        if (!shift && !alt) {
+            val sh = charFor(lay, name, 1)
+            val englishLetter = !banglaOn && name.length == 1 && name[0].isLetter()
+            if (!englishLetter && sh.isNotEmpty() && sh != ch) corner = disp(sh)
         }
-        return t
+        return cornerKey(disp(ch), corner, w) {
+            typeBangla(ch)
+            if (shift || alt) {
+                shift = false
+                alt = false
+                render()
+            }
+        }
     }
 
+
     private fun backKey(): TextView {
-        val t = makeKey("Del", 1.5f, 0xFF546E7A.toInt())
-        t.textSize = 13f
+        val t = plainKey("\u232B", 1.4f, 0xFF1E1E20.toInt(), 20f)
         t.setOnTouchListener { v, e ->
             when (e.action) {
                 MotionEvent.ACTION_DOWN -> {
@@ -171,6 +274,7 @@ class AvroIME : InputMethodService() {
         return t
     }
 
+
     private fun deleteOne() {
         val ic = currentInputConnection ?: return
         val sel = ic.getSelectedText(0)
@@ -183,57 +287,42 @@ class AvroIME : InputMethodService() {
 
     private fun bottomRow(lay: KeyLayout): LinearLayout {
         val l = newRow()
-        val on = 0xFF00897B.toInt()
-        val off = 0xFF546E7A.toInt()
+        val dark = 0xFF1E1E20.toInt()
 
-        val s = makeKey("Shift", 1.4f, if (shift) on else off)
-        s.textSize = 13f
-        s.setOnClickListener {
-            shift = !shift
-            render()
-        }
+        val globe = plainKey("\uD83C\uDF10", 1.3f, dark, 20f)
+        globe.setOnClickListener { toggleBangla() }
 
-        val khanda = makeKey(if (banglaOn) "\u09CE" else "", 1f, off)
-        val taka = makeKey(if (banglaOn) "\u09F3" else "", 1f, off)
-        for ((k, c) in listOf(khanda to "\u09CE", taka to "\u09F3")) {
-            if (banglaOn) {
-                k.setOnClickListener { v ->
-                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    currentInputConnection?.commitText(c, 1)
-                }
-            } else {
-                k.alpha = 0.4f
+        val space = plainKey(if (banglaOn) lay.name else "English", 4.2f, 0xFF2C2C2E.toInt(), 13f)
+        space.setTextColor(0xFF9E9E9E.toInt())
+        space.setOnClickListener { currentInputConnection?.commitText(" ", 1) }
+
+        val dandaMain = if (banglaOn) "\u0964" else "."
+        val dandaCorner = if (banglaOn) "." else "?"
+        val dm = if (shift) dandaCorner else dandaMain
+        val dc = if (shift) "" else dandaCorner
+        val danda = cornerKey(dm, dc, 1f) {
+            currentInputConnection?.commitText(dm, 1)
+            if (shift) {
+                shift = false
+                render()
             }
         }
 
-        val pick = makeKey("Kbd", 1.2f, off)
-        pick.textSize = 13f
-        pick.setOnClickListener {
-            (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
-        }
+        val comma = charKey(lay, "COMMA", 1f)
 
-        val name = makeKey(if (banglaOn) lay.name else "English", 2.2f, if (banglaOn) on else off)
-        name.textSize = 13f
-        name.setOnClickListener { toggleBangla() }
-
-        val space = makeKey("", 2.4f, 0xFF37474F.toInt())
-        space.setOnClickListener { currentInputConnection?.commitText(" ", 1) }
-
-        val enter = makeKey("Enter", 1.4f, off)
-        enter.textSize = 13f
+        val enter = plainKey("\u21B5", 1.6f, dark, 22f)
         enter.setOnClickListener {
             if (!sendDefaultEditorAction(true)) currentInputConnection?.commitText("\n", 1)
         }
 
-        l.addView(s)
-        l.addView(khanda)
-        l.addView(taka)
-        l.addView(pick)
-        l.addView(name)
+        l.addView(globe)
         l.addView(space)
+        l.addView(danda)
+        l.addView(comma)
         l.addView(enter)
         return l
     }
+
 
     // ---------- physical keyboard support ----------
     private var banglaOn = true
