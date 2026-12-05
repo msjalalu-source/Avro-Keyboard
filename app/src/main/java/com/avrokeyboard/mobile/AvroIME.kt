@@ -63,7 +63,7 @@ class AvroIME : InputMethodService() {
     override fun onCreateInputView(): View {
         val b = LinearLayout(this)
         b.orientation = LinearLayout.VERTICAL
-        b.setBackgroundColor(0xFF121212.toInt())
+        b.setBackgroundColor(th(0xFF121212.toInt()))
         b.setPadding(dp(3), dp(4), dp(3), dp(4))
         board = b
         render()
@@ -79,6 +79,11 @@ class AvroIME : InputMethodService() {
         val ivar = itype and android.text.InputType.TYPE_MASK_VARIATION
         hideClips = (icls == android.text.InputType.TYPE_CLASS_TEXT && (ivar == android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD || ivar == android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD || ivar == android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)) || (icls == android.text.InputType.TYPE_CLASS_NUMBER && ivar == android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD)
         readClipboard()
+        val sp = getSharedPreferences("avro", MODE_PRIVATE)
+        theme = sp.getInt("theme", 0)
+        if (theme !in 0..2) theme = 0
+        current = sp.getInt("layout", 0)
+        if (current !in layouts.indices) current = 0
         pinOpen = false
         shift = false
         alt = false
@@ -110,6 +115,7 @@ class AvroIME : InputMethodService() {
     private var symOpen = false
     private val clips = ArrayList<String>()
     private var pinOpen = false
+    private var theme = 0
     private val pins = ArrayList<String>()
     private var hideClips = false
     private var karPhase = 0
@@ -124,7 +130,7 @@ class AvroIME : InputMethodService() {
 
     private fun keyDrawable(c: Int): StateListDrawable {
         val sd = StateListDrawable()
-        sd.addState(intArrayOf(android.R.attr.state_pressed), roundShape(0xFF5A5A5E.toInt()))
+        sd.addState(intArrayOf(android.R.attr.state_pressed), roundShape(th(0xFF5A5A5E.toInt())))
         sd.addState(intArrayOf(), roundShape(c))
         return sd
     }
@@ -142,7 +148,7 @@ class AvroIME : InputMethodService() {
         t.gravity = Gravity.CENTER
         t.textSize = size
         t.maxLines = 1
-        t.setTextColor(0xFFEDEDED.toInt())
+        t.setTextColor(th(0xFFEDEDED.toInt()))
         t.isClickable = true
         val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, w)
         lp.setMargins(dp(2), dp(2), dp(2), dp(2))
@@ -156,21 +162,21 @@ class AvroIME : InputMethodService() {
         val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, w)
         lp.setMargins(dp(2), dp(2), dp(2), dp(2))
         f.layoutParams = lp
-        f.background = keyDrawable(0xFF2C2C2E.toInt())
+        f.background = keyDrawable(th(0xFF2C2C2E.toInt()))
         f.isClickable = true
         val m = TextView(this)
         m.text = main
         m.gravity = Gravity.CENTER
         m.textSize = if (main.length > 2) 15f else 21f
         m.maxLines = 1
-        m.setTextColor(0xFFEDEDED.toInt())
+        m.setTextColor(th(0xFFEDEDED.toInt()))
         f.addView(m, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         if (corner.isNotEmpty()) {
             val c = TextView(this)
             c.text = corner
             c.textSize = 11f
             c.maxLines = 1
-            c.setTextColor(0xFFFFD54F.toInt())
+            c.setTextColor(th(0xFFFFD54F.toInt()))
             val clp = android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END)
             clp.setMargins(0, dp(3), dp(5), 0)
             f.addView(c, clp)
@@ -194,8 +200,8 @@ class AvroIME : InputMethodService() {
         v.textSize = 12f
         v.maxLines = 1
         v.gravity = Gravity.CENTER
-        v.setTextColor(0xFFEDEDED.toInt())
-        v.background = keyDrawable(0xFF2C2C2E.toInt())
+        v.setTextColor(th(0xFFEDEDED.toInt()))
+        v.background = keyDrawable(th(0xFF2C2C2E.toInt()))
         v.isClickable = true
         val lp = LinearLayout.LayoutParams(0, dp(24), 1f)
         lp.gravity = Gravity.CENTER_VERTICAL
@@ -220,10 +226,25 @@ class AvroIME : InputMethodService() {
                 n++
             }
         }
-        l.addView(spacer((if (symOpen) 9 - n else 8 - n).toFloat()))
+        l.addView(spacer((if (symOpen) 9 - n else 7 - n).toFloat()))
         if (symOpen) {
             l.addView(spacer(1f))
         } else {
+            val gn = TextView(this)
+            gn.text = "\u2699"
+            gn.gravity = Gravity.CENTER
+            gn.textSize = 16f
+            gn.setTextColor(th(0xFFB0B0B0.toInt()))
+            val glp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+            glp.setMargins(dp(2), 0, dp(2), 0)
+            gn.layoutParams = glp
+            gn.setOnClickListener {
+                try {
+                    startActivity(android.content.Intent(this, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (e: Exception) {
+                }
+            }
+            l.addView(gn)
             val pn = TextView(this)
             pn.text = "\uD83D\uDCCC"
             pn.gravity = Gravity.CENTER
@@ -238,7 +259,7 @@ class AvroIME : InputMethodService() {
             a.text = if (numOpen) "\u25BC" else "\u25B2"
             a.gravity = Gravity.CENTER
             a.textSize = 9.6f
-            a.setTextColor(0xFFB0B0B0.toInt())
+            a.setTextColor(th(0xFFB0B0B0.toInt()))
             val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
             lp.setMargins(dp(2), 0, dp(2), 0)
             a.layoutParams = lp
@@ -282,8 +303,9 @@ class AvroIME : InputMethodService() {
         // CLIP_STRIP
         val b = board ?: return
         b.removeAllViews()
+        b.setBackgroundColor(th(0xFF121212.toInt()))
         if (layouts.isEmpty()) {
-            val msg = makeKey("Layout files not found", 1f, 0xFF37474F.toInt())
+            val msg = makeKey("Layout files not found", 1f, th(0xFF37474F.toInt()))
             b.addView(newRow().also { it.addView(msg) })
             return
         }
@@ -324,7 +346,7 @@ class AvroIME : InputMethodService() {
         r2.addView(spacer(0.5f))
         b.addView(r2)
         val r3 = newRow()
-        val sk = plainKey("\u21E7", 1.4f, if (shift) 0xFF00897B.toInt() else 0xFF1E1E20.toInt(), 22f)
+        val sk = plainKey("\u21E7", 1.4f, if (shift) th(0xFF00897B.toInt()) else th(0xFF1E1E20.toInt()), 22f)
         sk.setOnClickListener {
             shift = !shift
             render()
@@ -382,19 +404,19 @@ class AvroIME : InputMethodService() {
         l.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44))
         val box = TextView(this)
         box.textSize = 15f
-        box.setTextColor(0xFFEDEDED.toInt())
-        box.setHintTextColor(0xFF777777.toInt())
+        box.setTextColor(th(0xFFEDEDED.toInt()))
+        box.setHintTextColor(th(0xFF777777.toInt()))
         box.hint = "\u0995\u09AA\u09BF\u0020\u0995\u09B0\u09BE\u0020\u09B2\u09C7\u0996\u09BE\u0020\u09A8\u09C7\u0987"
         box.text = (clips.firstOrNull() ?: "").replace("\n", " ")
         box.setPadding(dp(10), 0, dp(10), 0)
         box.gravity = Gravity.CENTER_VERTICAL
         box.maxLines = 1
         box.ellipsize = android.text.TextUtils.TruncateAt.END
-        box.background = roundShape(0xFF2C2C2E.toInt())
+        box.background = roundShape(th(0xFF2C2C2E.toInt()))
         val blp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 4f)
         blp.setMargins(dp(2), dp(2), dp(2), dp(2))
         box.layoutParams = blp
-        val save = plainKey("\u09B8\u09C7\u09AD", 1.3f, 0xFF00897B.toInt(), 14f)
+        val save = plainKey("\u09B8\u09C7\u09AD", 1.3f, th(0xFF00897B.toInt()), 14f)
         save.setOnClickListener { savePin() }
         l.addView(box)
         l.addView(save)
@@ -411,7 +433,7 @@ class AvroIME : InputMethodService() {
             e.text = "\u0995\u09BF\u099B\u09C1\u0020\u09AA\u09BF\u09A8\u0020\u0995\u09B0\u09BE\u0020\u09A8\u09C7\u0987"
             e.textSize = 13f
             e.gravity = Gravity.CENTER
-            e.setTextColor(0xFF9E9E9E.toInt())
+            e.setTextColor(th(0xFF9E9E9E.toInt()))
             e.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(150))
             col.addView(e)
         }
@@ -426,14 +448,14 @@ class AvroIME : InputMethodService() {
             t.ellipsize = android.text.TextUtils.TruncateAt.END
             t.gravity = Gravity.CENTER_VERTICAL
             t.setPadding(dp(10), 0, dp(10), 0)
-            t.setTextColor(0xFFEDEDED.toInt())
-            t.background = keyDrawable(0xFF2C2C2E.toInt())
+            t.setTextColor(th(0xFFEDEDED.toInt()))
+            t.background = keyDrawable(th(0xFF2C2C2E.toInt()))
             t.isClickable = true
             val tlp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 5f)
             tlp.setMargins(dp(2), dp(2), dp(2), dp(2))
             t.layoutParams = tlp
             t.setOnClickListener { pinInsert(p) }
-            val x = plainKey("\u2715", 1f, 0xFF1E1E20.toInt(), 14f)
+            val x = plainKey("\u2715", 1f, th(0xFF1E1E20.toInt()), 14f)
             x.setOnClickListener {
                 pins.remove(p)
                 savePins()
@@ -451,11 +473,38 @@ class AvroIME : InputMethodService() {
         b.addView(symKeys("1234567890".map { it.toString() }))
         b.addView(symKeys(listOf("@", "#", "\u00A3", "_", "&", "-", "+", "(", ")", "/")))
         val r3 = newRow()
-        r3.addView(plainKey("=\\<", 1.4f, 0xFF1E1E20.toInt(), 14f))
+        r3.addView(plainKey("=\\<", 1.4f, th(0xFF1E1E20.toInt()), 14f))
         for (c in listOf("*", "\"", "'", ":", ";", "!", "?")) r3.addView(cornerKey(c, "", 1f) { commitRaw(c) })
         r3.addView(backKey())
         b.addView(r3)
     }
+
+    private val themes: List<Map<Int, Int>> = listOf(
+        emptyMap(),
+        mapOf(
+            0xFF121212.toInt() to 0xFFE8EAED.toInt(),
+            0xFF2C2C2E.toInt() to 0xFFFFFFFF.toInt(),
+            0xFF1E1E20.toInt() to 0xFFCFD3D8.toInt(),
+            0xFF5A5A5E.toInt() to 0xFFB0B5BC.toInt(),
+            0xFFEDEDED.toInt() to 0xFF202124.toInt(),
+            0xFFFFD54F.toInt() to 0xFF8A6D00.toInt(),
+            0xFFB0B0B0.toInt() to 0xFF5F6368.toInt(),
+            0xFF9E9E9E.toInt() to 0xFF5F6368.toInt(),
+            0xFF777777.toInt() to 0xFF888888.toInt()
+        ),
+        mapOf(
+            0xFF121212.toInt() to 0xFF0B2A3C.toInt(),
+            0xFF2C2C2E.toInt() to 0xFF1F4E6B.toInt(),
+            0xFF1E1E20.toInt() to 0xFF163A52.toInt(),
+            0xFF5A5A5E.toInt() to 0xFF2E6C91.toInt(),
+            0xFFEDEDED.toInt() to 0xFFFFFFFF.toInt(),
+            0xFFB0B0B0.toInt() to 0xFFB3D4E6.toInt(),
+            0xFF9E9E9E.toInt() to 0xFFB3D4E6.toInt(),
+            0xFF00897B.toInt() to 0xFF26A69A.toInt()
+        )
+    )
+
+    private fun th(c: Int): Int = themes[theme][c] ?: c
 
     private fun newRow(): LinearLayout {
         val l = LinearLayout(this)
@@ -480,7 +529,7 @@ class AvroIME : InputMethodService() {
 
     private fun lowRow(lay: KeyLayout): LinearLayout {
         val l = newRow()
-        val sk = plainKey("\u21E7", 1.4f, if (shift) 0xFF00897B.toInt() else 0xFF1E1E20.toInt(), 22f)
+        val sk = plainKey("\u21E7", 1.4f, if (shift) th(0xFF00897B.toInt()) else th(0xFF1E1E20.toInt()), 22f)
         sk.setOnClickListener {
             shift = !shift
             render()
@@ -513,7 +562,7 @@ class AvroIME : InputMethodService() {
 
 
     private fun backKey(): TextView {
-        val t = plainKey("\u232B", 1.4f, 0xFF1E1E20.toInt(), 20f)
+        val t = plainKey("\u232B", 1.4f, th(0xFF1E1E20.toInt()), 20f)
         t.setOnTouchListener { v, e ->
             when (e.action) {
                 MotionEvent.ACTION_DOWN -> {
@@ -549,7 +598,7 @@ class AvroIME : InputMethodService() {
 
     private fun bottomRow(lay: KeyLayout): LinearLayout {
         val l = newRow()
-        val dark = 0xFF1E1E20.toInt()
+        val dark = th(0xFF1E1E20.toInt())
 
         val globe = plainKey("\uD83C\uDF10", 1.3f, dark, 20f)
         globe.setOnClickListener { toggleBangla() }
@@ -562,8 +611,8 @@ class AvroIME : InputMethodService() {
             render()
         }
 
-        val space = plainKey(if (banglaOn) lay.name else "English", if (symOpen) 3.4f else 3.2f, 0xFF2C2C2E.toInt(), 13f)
-        space.setTextColor(0xFF9E9E9E.toInt())
+        val space = plainKey(if (banglaOn) lay.name else "English", if (symOpen) 3.4f else 3.2f, th(0xFF2C2C2E.toInt()), 13f)
+        space.setTextColor(th(0xFF9E9E9E.toInt()))
         space.setOnClickListener { commitRaw(" ") }
 
         val sh = shift && !symOpen
@@ -640,14 +689,7 @@ class AvroIME : InputMethodService() {
     private fun toggleBangla() {
         flushKar()
         // mode cycle: English -> first layout -> next layout ... -> English
-        if (!banglaOn) {
-            banglaOn = true
-            current = 0
-        } else if (current + 1 < layouts.size) {
-            current++
-        } else {
-            banglaOn = false
-        }
+        banglaOn = !banglaOn
         render()
         val msg = if (banglaOn && layouts.isNotEmpty()) layouts[current].name else "English"
         Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
@@ -849,7 +891,7 @@ class AvroIME : InputMethodService() {
         lp.setMargins(dp(2), dp(2), dp(2), dp(2))
         t.layoutParams = lp
         val sd = StateListDrawable()
-        sd.addState(intArrayOf(android.R.attr.state_pressed), shape(0xFF90A4AE.toInt()))
+        sd.addState(intArrayOf(android.R.attr.state_pressed), shape(th(0xFF90A4AE.toInt())))
         sd.addState(intArrayOf(), shape(color))
         t.background = sd
         return t

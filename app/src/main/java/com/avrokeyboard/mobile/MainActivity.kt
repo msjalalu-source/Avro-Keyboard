@@ -13,6 +13,30 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 class MainActivity : Activity() {
+    private val layoutTitles = listOf("\u099C\u09BE\u09A4\u09C0\u09AF\u09BC", "\u09AC\u09BF\u099C\u09AF\u09BC")
+    private val themeTitles = listOf("\u0997\u09BE\u09A2\u09BC", "\u09B9\u09BE\u09B2\u0995\u09BE", "\u09A8\u09C0\u09B2")
+    private val themeBg = intArrayOf(0xFF2C2C2E.toInt(), 0xFFFFFFFF.toInt(), 0xFF1F4E6B.toInt())
+    private val themeFg = intArrayOf(0xFFEDEDED.toInt(), 0xFF202124.toInt(), 0xFFFFFFFF.toInt())
+    private val layoutBtns = ArrayList<Button>()
+    private val themeBtns = ArrayList<Button>()
+    private val layoutIdx = IntArray(2)
+
+    private fun sectionLabel(text: String): TextView {
+        val v = TextView(this)
+        v.text = text
+        v.textSize = 18f
+        v.setPadding(0, (16 * resources.displayMetrics.density).toInt(), 0, 0)
+        return v
+    }
+
+    private fun refreshSettings() {
+        val sp = getSharedPreferences("avro", MODE_PRIVATE)
+        val cur = sp.getInt("layout", 0)
+        val th = sp.getInt("theme", 0)
+        for (i in 0 until layoutBtns.size) layoutBtns[i].text = (if (cur == layoutIdx[i]) "\u2713 " else "") + layoutTitles[i]
+        for (i in 0 until themeBtns.size) themeBtns[i].text = (if (th == i) "\u2713 " else "") + themeTitles[i]
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val pad = (16 * resources.displayMetrics.density).toInt()
@@ -41,7 +65,48 @@ class MainActivity : Activity() {
         box.addView(info, lp)
         box.addView(b1, lp)
         box.addView(b2, lp)
+        val files = assets.list("layouts")?.filter { it.endsWith(".json") }?.sorted() ?: emptyList()
+        layoutIdx[0] = files.indexOfFirst { it.contains("jatiya") }.coerceAtLeast(0)
+        layoutIdx[1] = files.indexOfFirst { it.contains("bijoy") }.coerceAtLeast(0)
+
+        box.addView(sectionLabel("\u09B2\u09C7\u0986\u0989\u099F"), lp)
+        val lrow = LinearLayout(this)
+        lrow.orientation = LinearLayout.HORIZONTAL
+        for (i in 0 until 2) {
+            val bt = Button(this)
+            bt.setOnClickListener {
+                getSharedPreferences("avro", MODE_PRIVATE).edit().putInt("layout", layoutIdx[i]).apply()
+                refreshSettings()
+            }
+            layoutBtns.add(bt)
+            lrow.addView(bt, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        box.addView(lrow, lp)
+
+        box.addView(sectionLabel("\u09A5\u09BF\u09AE"), lp)
+        val trow = LinearLayout(this)
+        trow.orientation = LinearLayout.HORIZONTAL
+        for (i in 0 until 3) {
+            val bt = Button(this)
+            val g = android.graphics.drawable.GradientDrawable()
+            g.setColor(themeBg[i])
+            g.setStroke(3, 0xFF888888.toInt())
+            g.cornerRadius = 16f
+            bt.background = g
+            bt.setTextColor(themeFg[i])
+            bt.setOnClickListener {
+                getSharedPreferences("avro", MODE_PRIVATE).edit().putInt("theme", i).apply()
+                refreshSettings()
+            }
+            themeBtns.add(bt)
+            trow.addView(bt, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        box.addView(trow, lp)
+        refreshSettings()
+
         box.addView(test, lp)
-        setContentView(box)
+        val sv = android.widget.ScrollView(this)
+        sv.addView(box)
+        setContentView(sv)
     }
 }
