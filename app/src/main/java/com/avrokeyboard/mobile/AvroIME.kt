@@ -295,11 +295,7 @@ class AvroIME : InputMethodService() {
         } else if (symOpen && banglaOn) {
             bijoySymbolRows(b)
         } else if (symOpen) {
-            val digits = if (banglaOn) "\u09E7\u09E8\u09E9\u09EA\u09EB\u09EC\u09ED\u09EE\u09EF\u09E6" else "1234567890"
-            b.addView(symKeys(digits.map { it.toString() }))
-            b.addView(symKeys(listOf("@", "#", if (banglaOn) "\u09F3" else "\$", "%", "&", "*", "-", "+", "(", ")")))
-            b.addView(symKeys(listOf("!", "?", "\"", "'", ":", ";", "/", ",", "~", "^")))
-            b.addView(symKeys(if (banglaOn) listOf("[", "]", "{", "}", "<", ">", "=", "_", "\u09CE", "\u0983") else listOf("[", "]", "{", "}", "<", ">", "=", "_", "\\", "|")))
+            englishSymbolRows(b)
         } else {
             if (numOpen) b.addView(row(lay, rowNumbers, 0f))
             b.addView(row(lay, rowTop, 0f))
@@ -451,6 +447,16 @@ class AvroIME : InputMethodService() {
         return sv
     }
 
+    private fun englishSymbolRows(b: LinearLayout) {
+        b.addView(symKeys("1234567890".map { it.toString() }))
+        b.addView(symKeys(listOf("@", "#", "\u00A3", "_", "&", "-", "+", "(", ")", "/")))
+        val r3 = newRow()
+        r3.addView(plainKey("=\\<", 1.4f, 0xFF1E1E20.toInt(), 14f))
+        for (c in listOf("*", "\"", "'", ":", ";", "!", "?")) r3.addView(cornerKey(c, "", 1f) { commitRaw(c) })
+        r3.addView(backKey())
+        b.addView(r3)
+    }
+
     private fun newRow(): LinearLayout {
         val l = LinearLayout(this)
         l.orientation = LinearLayout.HORIZONTAL
@@ -592,7 +598,7 @@ class AvroIME : InputMethodService() {
         l.addView(globe)
         l.addView(space)
         l.addView(danda)
-        if (symOpen) l.addView(backKey()) else l.addView(charKey(lay, "COMMA", 1f))
+        l.addView(charKey(lay, "COMMA", 1f))
         l.addView(enter)
         return l
     }
