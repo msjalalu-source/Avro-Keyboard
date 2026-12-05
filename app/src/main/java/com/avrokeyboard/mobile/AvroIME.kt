@@ -57,7 +57,6 @@ class AvroIME : InputMethodService() {
         }
         current = getSharedPreferences("avro", MODE_PRIVATE).getInt("layout", 0)
         if (current !in layouts.indices) current = 0
-        loadPins()
     }
 
     override fun onCreateInputView(): View {
@@ -66,7 +65,6 @@ class AvroIME : InputMethodService() {
         b.setBackgroundColor(0xFF121212.toInt())
         b.setPadding(dp(3), dp(4), dp(3), dp(4))
         board = b
-        pinConn = PinConn(b)
         render()
         return b
     }
@@ -80,7 +78,6 @@ class AvroIME : InputMethodService() {
         val ivar = itype and android.text.InputType.TYPE_MASK_VARIATION
         hideClips = (icls == android.text.InputType.TYPE_CLASS_TEXT && (ivar == android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD || ivar == android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD || ivar == android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)) || (icls == android.text.InputType.TYPE_CLASS_NUMBER && ivar == android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD)
         readClipboard()
-        pinOpen = false
         shift = false
         alt = false
         render()
@@ -108,10 +105,6 @@ class AvroIME : InputMethodService() {
     }
 
     private var numOpen = false
-    private var pinOpen = false
-    private val pins = ArrayList<String>()
-    private var pinView: TextView? = null
-    private var pinConn: PinConn? = null
     private var symOpen = false
     private val clips = ArrayList<String>()
     private var hideClips = false
@@ -200,7 +193,7 @@ class AvroIME : InputMethodService() {
         v.setTextColor(0xFFEDEDED.toInt())
         v.background = keyDrawable(0xFF2C2C2E.toInt())
         v.isClickable = true
-        val lp = LinearLayout.LayoutParams(0, dp(24), 1f)
+        val lp = LinearLayout.LayoutParams(0, dp(22), 1f)
         lp.gravity = Gravity.CENTER_VERTICAL
         lp.setMargins(dp(2), 0, dp(2), 0)
         v.layoutParams = lp
@@ -214,7 +207,7 @@ class AvroIME : InputMethodService() {
     private fun arrowRow(): LinearLayout {
         val l = LinearLayout(this)
         l.orientation = LinearLayout.HORIZONTAL
-        l.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(33))
+        l.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(30))
         var n = 0
         if (!hideClips) {
             for (c in clips) {
@@ -223,24 +216,14 @@ class AvroIME : InputMethodService() {
                 n++
             }
         }
-        l.addView(spacer((if (symOpen) 9 - n else 8 - n).toFloat()))
+        l.addView(spacer((9 - n).toFloat()))
         if (symOpen) {
             l.addView(spacer(1f))
         } else {
-            val pn = TextView(this)
-            pn.text = "\uD83D\uDCCC"
-            pn.gravity = Gravity.CENTER
-            pn.textSize = 15f
-            pn.alpha = if (pinOpen) 1f else 0.6f
-            val plp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
-            plp.setMargins(dp(2), 0, dp(2), 0)
-            pn.layoutParams = plp
-            pn.setOnClickListener { togglePin() }
-            l.addView(pn)
             val a = TextView(this)
             a.text = if (numOpen) "\u25BC" else "\u25B2"
             a.gravity = Gravity.CENTER
-            a.textSize = 9.6f
+            a.textSize = 8f
             a.setTextColor(0xFFB0B0B0.toInt())
             val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
             lp.setMargins(dp(2), 0, dp(2), 0)
@@ -292,10 +275,6 @@ class AvroIME : InputMethodService() {
         }
         val lay = layouts[current]
         b.addView(arrowRow())
-        if (pinOpen) {
-            b.addView(pinBoxRow())
-            b.addView(pinListView())
-        }
         if (symOpen && banglaOn && lay.name == "Bijoy") {
             bijoySymbolRows(b)
         } else if (symOpen) {
@@ -341,160 +320,6 @@ class AvroIME : InputMethodService() {
         for (c in listOf("(", ")", "-", "+", ":", ";", "\u0964")) r3.addView(cornerKey(c, "", 1f) { commitRaw(c) })
         r3.addView(backKey())
         b.addView(r3)
-    }
-
-    private fun conn(): android.view.inputmethod.InputConnection? = if (pinOpen) pinConn else currentInputConnection
-
-    private inner class PinConn(v: View) : android.view.inputmethod.BaseInputConnection(v, true) {
-        override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean {
-            val r = super.commitText(text, newCursorPosition)
-            pinRefresh()
-            return r
-        }
-
-        override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean {
-            val r = super.setComposingText(text, newCursorPosition)
-            pinRefresh()
-            return r
-        }
-
-        override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
-            val r = super.deleteSurroundingText(beforeLength, afterLength)
-            pinRefresh()
-            return r
-        }
-
-        override fun finishComposingText(): Boolean {
-            val r = super.finishComposingText()
-            pinRefresh()
-            return r
-        }
-    }
-
-    private fun pinRefresh() {
-        pinView?.text = pinConn?.editable?.toString() ?: ""
-    }
-
-    private fun loadPins() {
-        try {
-            val s = getSharedPreferences("avro", MODE_PRIVATE).getString("pins", null) ?: return
-            val a = org.json.JSONArray(s)
-            for (i in 0 until a.length()) pins.add(a.getString(i))
-        } catch (e: Exception) {
-        }
-    }
-
-    private fun savePins() {
-        try {
-            getSharedPreferences("avro", MODE_PRIVATE).edit().putString("pins", org.json.JSONArray(pins).toString()).apply()
-        } catch (e: Exception) {
-        }
-    }
-
-    private fun togglePin() {
-        flushKar()
-        if (pinOpen) {
-            pinOpen = false
-            karPhase = 0
-            karKar = null
-        } else {
-            pinOpen = true
-            symOpen = false
-            pinConn?.editable?.clear()
-        }
-        render()
-    }
-
-    private fun savePin() {
-        flushKar()
-        val t = pinConn?.editable?.toString()?.trim() ?: ""
-        if (t.isEmpty()) return
-        pins.remove(t)
-        pins.add(0, t)
-        while (pins.size > 30) pins.removeAt(pins.size - 1)
-        savePins()
-        pinConn?.editable?.clear()
-        render()
-    }
-
-    private fun pinInsert(t: String) {
-        pinOpen = false
-        karPhase = 0
-        karKar = null
-        commitRaw(t)
-        render()
-    }
-
-    private fun pinBoxRow(): LinearLayout {
-        val l = LinearLayout(this)
-        l.orientation = LinearLayout.HORIZONTAL
-        l.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44))
-        val box = TextView(this)
-        box.textSize = 16f
-        box.setTextColor(0xFFEDEDED.toInt())
-        box.setHintTextColor(0xFF777777.toInt())
-        box.hint = "\u09B2\u09BF\u0996\u09C1\u09A8\u2026"
-        box.setPadding(dp(10), 0, dp(10), 0)
-        box.gravity = Gravity.CENTER_VERTICAL
-        box.maxLines = 1
-        box.ellipsize = android.text.TextUtils.TruncateAt.START
-        box.background = roundShape(0xFF2C2C2E.toInt())
-        val blp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 4f)
-        blp.setMargins(dp(2), dp(2), dp(2), dp(2))
-        box.layoutParams = blp
-        pinView = box
-        pinRefresh()
-        val save = plainKey("\u09B8\u09C7\u09AD", 1.3f, 0xFF00897B.toInt(), 14f)
-        save.setOnClickListener { savePin() }
-        l.addView(box)
-        l.addView(save)
-        return l
-    }
-
-    private fun pinListView(): View {
-        val sv = android.widget.ScrollView(this)
-        sv.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(88))
-        val col = LinearLayout(this)
-        col.orientation = LinearLayout.VERTICAL
-        if (pins.isEmpty()) {
-            val e = TextView(this)
-            e.text = "\u0995\u09BF\u099B\u09C1\u0020\u09AA\u09BF\u09A8\u0020\u0995\u09B0\u09BE\u0020\u09A8\u09C7\u0987"
-            e.textSize = 13f
-            e.gravity = Gravity.CENTER
-            e.setTextColor(0xFF9E9E9E.toInt())
-            e.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(88))
-            col.addView(e)
-        }
-        for (p in pins) {
-            val r = LinearLayout(this)
-            r.orientation = LinearLayout.HORIZONTAL
-            r.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40))
-            val t = TextView(this)
-            t.text = p.replace("\n", " ")
-            t.textSize = 15f
-            t.maxLines = 1
-            t.ellipsize = android.text.TextUtils.TruncateAt.END
-            t.gravity = Gravity.CENTER_VERTICAL
-            t.setPadding(dp(10), 0, dp(10), 0)
-            t.setTextColor(0xFFEDEDED.toInt())
-            t.background = keyDrawable(0xFF2C2C2E.toInt())
-            t.isClickable = true
-            val tlp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 5f)
-            tlp.setMargins(dp(2), dp(2), dp(2), dp(2))
-            t.layoutParams = tlp
-            t.setOnClickListener { pinInsert(p) }
-            val x = plainKey("\u2715", 1f, 0xFF1E1E20.toInt(), 14f)
-            x.setOnClickListener {
-                pins.remove(p)
-                savePins()
-                render()
-            }
-            r.addView(t)
-            r.addView(x)
-            col.addView(r)
-        }
-        sv.addView(col)
-        return sv
     }
 
     private fun newRow(): LinearLayout {
@@ -570,7 +395,7 @@ class AvroIME : InputMethodService() {
 
 
     private fun deleteOne() {
-        val ic = conn() ?: return
+        val ic = currentInputConnection ?: return
         if (karPhase == 1) {
             ic.commitText("", 1)
             karPhase = 0
@@ -597,11 +422,6 @@ class AvroIME : InputMethodService() {
         val sw = plainKey(if (symOpen) (if (banglaOn) "\u0985\u0986" else "ABC") else "123", 1.3f, dark, 14f)
         sw.setOnClickListener {
             flushKar()
-            if (pinOpen) {
-                pinOpen = false
-                karPhase = 0
-                karKar = null
-            }
             symOpen = !symOpen
             render()
         }
@@ -625,12 +445,8 @@ class AvroIME : InputMethodService() {
 
         val enter = plainKey("\u21B5", 1.6f, dark, 22f)
         enter.setOnClickListener {
-            if (pinOpen) {
-                savePin()
-                return@setOnClickListener
-            }
             flushKar()
-            if (!sendDefaultEditorAction(true)) conn()?.commitText("\n", 1)
+            if (!sendDefaultEditorAction(true)) currentInputConnection?.commitText("\n", 1)
         }
 
         if (banglaOn && lay.name == "Bijoy") {
@@ -783,20 +599,20 @@ class AvroIME : InputMethodService() {
 
     private fun flushKar() {
         val k = karKar
-        if (k != null && (karPhase == 1 || karPhase == 3)) conn()?.commitText(k, 1)
+        if (k != null && (karPhase == 1 || karPhase == 3)) currentInputConnection?.commitText(k, 1)
         karPhase = 0
         karKar = null
     }
 
     private fun commitRaw(s: String) {
         flushKar()
-        conn()?.commitText(s, 1)
+        currentInputConnection?.commitText(s, 1)
     }
 
     private fun typeBangla(ch: String) {
         // BIJOY_ORDER
         // VOWEL_G_ONLY
-        val ic = conn() ?: return
+        val ic = currentInputConnection ?: return
         val kar = karKar
         if (kar != null && karPhase == 1) {
             if (ch.length == 1 && isBnLetter(ch[0])) {
