@@ -154,6 +154,10 @@ class AvroIME : InputMethodService() {
         lp.setMargins(dp(2), dp(2), dp(2), dp(2))
         t.layoutParams = lp
         t.background = keyDrawable(color)
+        t.setOnTouchListener { v, e ->
+            if (e.action == MotionEvent.ACTION_DOWN) v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            false
+        }
         return t
     }
 
@@ -233,8 +237,10 @@ class AvroIME : InputMethodService() {
             val gn = TextView(this)
             gn.text = "\u2699"
             gn.gravity = Gravity.CENTER
-            gn.textSize = 16f
-            gn.setTextColor(th(0xFFB0B0B0.toInt()))
+            gn.textSize = 21f
+            gn.setTextColor(th(0xFFEDEDED.toInt()))
+            gn.paint.isFakeBoldText = true
+            gn.setShadowLayer(2.5f, 0f, 0f, th(0xFFEDEDED.toInt()))
             val glp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
             glp.setMargins(dp(2), 0, dp(2), 0)
             gn.layoutParams = glp
