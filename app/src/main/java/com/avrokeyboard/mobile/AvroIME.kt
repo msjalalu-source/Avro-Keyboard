@@ -51,7 +51,7 @@ class AvroIME : InputMethodService() {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
             cm.addPrimaryClipChangedListener {
                 readClipboard()
-                render()
+                if (isInputViewShown) render()
             }
         } catch (e: Exception) {
         }
@@ -304,9 +304,6 @@ class AvroIME : InputMethodService() {
     }
 
     private fun render() {
-        // DARK_KEYS
-        // SYM_KEY
-        // CLIP_STRIP
         val b = board ?: return
         b.removeAllViews()
         b.setBackgroundColor(th(0xFF121212.toInt()))
@@ -352,12 +349,7 @@ class AvroIME : InputMethodService() {
         r2.addView(spacer(0.5f))
         b.addView(r2)
         val r3 = newRow()
-        val sk = plainKey("\u21E7", 1.4f, if (shift) th(0xFF00897B.toInt()) else th(0xFF1E1E20.toInt()), 22f)
-        sk.setOnClickListener {
-            shift = !shift
-            render()
-        }
-        r3.addView(sk)
+        r3.addView(shiftKey())
         for (c in listOf("(", ")", "-", "+", ":", ";", "\u0964")) r3.addView(cornerKey(c, "", 1f) { commitRaw(c) })
         r3.addView(backKey())
         b.addView(r3)
@@ -533,14 +525,18 @@ class AvroIME : InputMethodService() {
         return l
     }
 
-    private fun lowRow(lay: KeyLayout): LinearLayout {
-        val l = newRow()
+    private fun shiftKey(): TextView {
         val sk = plainKey("\u21E7", 1.4f, if (shift) th(0xFF00897B.toInt()) else th(0xFF1E1E20.toInt()), 22f)
         sk.setOnClickListener {
             shift = !shift
             render()
         }
-        l.addView(sk)
+        return sk
+    }
+
+    private fun lowRow(lay: KeyLayout): LinearLayout {
+        val l = newRow()
+        l.addView(shiftKey())
         for (n in listOf("Z", "X", "C", "V", "B", "N", "M")) l.addView(charKey(lay, n, 1f))
         l.addView(backKey())
         return l
