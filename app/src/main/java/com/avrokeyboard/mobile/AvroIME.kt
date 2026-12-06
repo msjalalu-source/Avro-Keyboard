@@ -271,7 +271,7 @@ class AvroIME : InputMethodService() {
             val a = TextView(this)
             a.text = if (numOpen) "\u25BC" else "\u25B2"
             a.gravity = Gravity.CENTER
-            a.textSize = 9.6f
+            a.textSize = 11.5f
             a.setTextColor(th(0xFFB0B0B0.toInt()))
             val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
             lp.setMargins(dp(2), 0, dp(2), 0)
@@ -280,19 +280,24 @@ class AvroIME : InputMethodService() {
                 numOpen = !numOpen
                 render()
             }
-            l.addView(a)
-            val mic = TextView(this)
-            mic.text = "\uD83C\uDFA4"
-            mic.gravity = Gravity.CENTER
-            mic.textSize = 15f
-            mic.alpha = if (listening) 1f else 0.6f
-            if (listening) mic.background = roundShape(th(0xFFC62828.toInt()))
-            val mlp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
-            mlp.setMargins(dp(2), 0, dp(2), 0)
-            mic.layoutParams = mlp
-            mic.setOnClickListener { micClick() }
-            l.addView(mic)
             l.addView(pn)
+            val micWrap = android.widget.FrameLayout(this)
+            val mwlp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+            mwlp.setMargins(dp(2), 0, dp(2), 0)
+            micWrap.layoutParams = mwlp
+            val mic = android.widget.ImageView(this)
+            mic.setImageResource(R.drawable.ic_mic)
+            mic.setColorFilter(th(0xFFEDEDED.toInt()))
+            mic.setPadding(dp(5), dp(5), dp(5), dp(5))
+            val disc = GradientDrawable()
+            disc.shape = GradientDrawable.OVAL
+            disc.setColor(if (listening) 0xFFC62828.toInt() else th(0xFF2C2C2E.toInt()))
+            mic.background = disc
+            mic.layoutParams = android.widget.FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER)
+            micWrap.addView(mic)
+            micWrap.setOnClickListener { micClick() }
+            l.addView(micWrap)
+            l.addView(a)
         }
         return l
     }
