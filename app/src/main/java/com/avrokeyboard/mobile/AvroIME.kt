@@ -121,6 +121,8 @@ class AvroIME : InputMethodService() {
     private val clipLife = 120000L
     private val clipExpiry = Runnable { if (isInputViewShown) render() }
     private var pinOpen = false
+    private var listening = false
+    private var recognizer: android.speech.SpeechRecognizer? = null
     private var theme = 0
     private val pins = ArrayList<String>()
     private var hideClips = false
@@ -236,7 +238,7 @@ class AvroIME : InputMethodService() {
                 n++
             }
         }
-        l.addView(spacer((if (symOpen) 9 - n else 7 - n).toFloat()))
+        l.addView(spacer((if (symOpen) 9 - n else 6 - n).toFloat()))
         if (symOpen) {
             l.addView(spacer(1f))
         } else {
@@ -266,7 +268,6 @@ class AvroIME : InputMethodService() {
             plp.setMargins(dp(2), 0, dp(2), 0)
             pn.layoutParams = plp
             pn.setOnClickListener { togglePin() }
-            l.addView(pn)
             val a = TextView(this)
             a.text = if (numOpen) "\u25BC" else "\u25B2"
             a.gravity = Gravity.CENTER
@@ -280,6 +281,18 @@ class AvroIME : InputMethodService() {
                 render()
             }
             l.addView(a)
+            val mic = TextView(this)
+            mic.text = "\uD83C\uDFA4"
+            mic.gravity = Gravity.CENTER
+            mic.textSize = 15f
+            mic.alpha = if (listening) 1f else 0.6f
+            if (listening) mic.background = roundShape(th(0xFFC62828.toInt()))
+            val mlp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+            mlp.setMargins(dp(2), 0, dp(2), 0)
+            mic.layoutParams = mlp
+            mic.setOnClickListener { micClick() }
+            l.addView(mic)
+            l.addView(pn)
         }
         return l
     }
@@ -399,6 +412,109 @@ class AvroIME : InputMethodService() {
             getSharedPreferences("avro", MODE_PRIVATE).edit().putString("pins", org.json.JSONArray(pins).toString()).apply()
         } catch (e: Exception) {
         }
+    }
+
+    private fun micClick() {
+        if (hideClips) {
+            Toast.makeText(this, "পাসওয়ার্ডের ঘরে ভয়েস টাইপ বন্ধ", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (listening) {
+            try {
+                recognizer?.stopListening()
+            } catch (e: Exception) {
+                stopVoice()
+            }
+            return
+        }
+        if (checkCallingOrSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            Toast.makeText(this, "মাইকের অনুমতি দিন, তারপর আবার মাইকে চাপুন", Toast.LENGTH_LONG).show()
+            try {
+                startActivity(android.content.Intent(this, MicPermissionActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (e: Exception) {
+            }
+            return
+        }
+        if (!android.speech.SpeechRecognizer.isRecognitionAvailable(this)) {
+            Toast.makeText(this, "এই ফোনে ভয়েস টাইপ পাওয়া যাচ্ছে না", Toast.LENGTH_LONG).show()
+            return
+        }
+        flushKar()
+        startListening()
+    }
+
+    private fun startListening() {
+        try {
+            val old = recognizer
+            recognizer = null
+            old?.destroy()
+            val r = android.speech.SpeechRecognizer.createSpeechRecognizer(this)
+            recognizer = r
+            r.setRecognitionListener(object : android.speech.RecognitionListener {
+                override fun onReadyForSpeech(params: android.os.Bundle?) {}
+                override fun onBeginningOfSpeech() {}
+                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEndOfSpeech() {}
+                override fun onPartialResults(partialResults: android.os.Bundle?) {}
+                override fun onEvent(eventType: Int, params: android.os.Bundle?) {}
+                override fun onError(error: Int) {
+                    stopVoice()
+                    val msg = when (error) {
+                        android.speech.SpeechRecognizer.ERROR_NO_MATCH,
+                        android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "কিছু শোনা যায়নি"
+                        android.speech.SpeechRecognizer.ERROR_NETWORK,
+                        android.speech.SpeechRecognizer.ERROR_NETWORK_TIMEOUT,
+                        android.speech.SpeechRecognizer.ERROR_SERVER -> "ইন্টারনেট সমস্যা"
+                        else -> "ভয়েস টাইপ করা যায়নি"
+                    }
+                    Toast.makeText(this@AvroIME, msg, Toast.LENGTH_SHORT).show()
+                }
+                override fun onResults(results: android.os.Bundle?) {
+                    val list = results?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)
+                    stopVoice()
+                    val t = list?.firstOrNull()
+                    if (t != null && t.isNotBlank()) commitRaw(t + " ")
+                }
+            })
+            val i = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, if (banglaOn) "bn-BD" else "en-US")
+            i.putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+            i.putExtra(android.speech.RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
+            listening = true
+            render()
+            r.startListening(i)
+        } catch (e: Exception) {
+            stopVoice()
+        }
+    }
+
+    private fun stopVoice() {
+        listening = false
+        val r = recognizer
+        recognizer = null
+        ui.post {
+            try {
+                r?.destroy()
+            } catch (e: Exception) {
+            }
+        }
+        if (isInputViewShown) render()
+    }
+
+    override fun onFinishInputView(finishingInput: Boolean) {
+        super.onFinishInputView(finishingInput)
+        if (listening) stopVoice()
+    }
+
+    override fun onDestroy() {
+        try {
+            recognizer?.destroy()
+        } catch (e: Exception) {
+        }
+        recognizer = null
+        super.onDestroy()
     }
 
     private fun togglePin() {
