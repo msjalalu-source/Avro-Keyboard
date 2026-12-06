@@ -33,6 +33,8 @@ class AvroIME : InputMethodService() {
     private var layouts: List<KeyLayout> = emptyList()
     private var current = 0
     private var shift = false
+    private var shiftLock = false
+    private var lastShiftTap = 0L
     private var alt = false
     private var board: LinearLayout? = null
     private val ui = Handler(Looper.getMainLooper())
@@ -86,6 +88,7 @@ class AvroIME : InputMethodService() {
         if (current !in layouts.indices) current = 0
         pinOpen = false
         shift = false
+        shiftLock = false
         alt = false
         render()
     }
@@ -114,6 +117,9 @@ class AvroIME : InputMethodService() {
     private var numOpen = false
     private var symOpen = false
     private val clips = ArrayList<String>()
+    private val clipTimes = HashMap<String, Long>()
+    private val clipLife = 120000L
+    private val clipExpiry = Runnable { if (isInputViewShown) render() }
     private var pinOpen = false
     private var theme = 0
     private val pins = ArrayList<String>()
@@ -279,11 +285,33 @@ class AvroIME : InputMethodService() {
     }
 
 
-    private fun addClip(t: String) {
+    private fun addClip(t: String, ts: Long) {
         if (t.isBlank()) return
+        val now = System.currentTimeMillis()
+        val time = if (ts > 0L) ts else now
+        if (now - time > clipLife) return
         clips.remove(t)
         clips.add(0, t)
-        while (clips.size > 5) clips.removeAt(clips.size - 1)
+        clipTimes[t] = time
+        while (clips.size > 5) clipTimes.remove(clips.removeAt(clips.size - 1))
+    }
+
+    private fun pruneClips() {
+        val now = System.currentTimeMillis()
+        val iter = clips.iterator()
+        while (iter.hasNext()) {
+            val c = iter.next()
+            if (now - (clipTimes[c] ?: 0L) > clipLife) {
+                iter.remove()
+                clipTimes.remove(c)
+            }
+        }
+        ui.removeCallbacks(clipExpiry)
+        if (clips.isNotEmpty()) {
+            var oldest = now
+            for (c in clips) oldest = minOf(oldest, clipTimes[c] ?: now)
+            ui.postDelayed(clipExpiry, clipLife - (now - oldest) + 200L)
+        }
     }
 
     private fun readClipboard() {
@@ -292,7 +320,8 @@ class AvroIME : InputMethodService() {
             val clip = cm.primaryClip ?: return
             if (clip.itemCount == 0) return
             val t = clip.getItemAt(0).coerceToText(this)?.toString() ?: return
-            addClip(t)
+            val ts = if (android.os.Build.VERSION.SDK_INT >= 26) clip.description.timestamp else 0L
+            addClip(t, ts)
         } catch (e: Exception) {
         }
     }
@@ -305,6 +334,7 @@ class AvroIME : InputMethodService() {
 
     private fun render() {
         val b = board ?: return
+        pruneClips()
         b.removeAllViews()
         b.setBackgroundColor(th(0xFF121212.toInt()))
         if (layouts.isEmpty()) {
@@ -341,7 +371,7 @@ class AvroIME : InputMethodService() {
         val khandaCorner = if (shift) "" else "\u0983"
         r2.addView(cornerKey(khanda, khandaCorner, 1f) {
             commitRaw(khanda)
-            if (shift) {
+            if (shift && !shiftLock) {
                 shift = false
                 render()
             }
@@ -526,9 +556,19 @@ class AvroIME : InputMethodService() {
     }
 
     private fun shiftKey(): TextView {
-        val sk = plainKey("\u21E7", 1.4f, if (shift) th(0xFF00897B.toInt()) else th(0xFF1E1E20.toInt()), 22f)
+        val col = if (shiftLock) th(0xFFF57C00.toInt()) else if (shift) th(0xFF00897B.toInt()) else th(0xFF1E1E20.toInt())
+        val sk = plainKey("\u21E7", 1.4f, col, 22f)
         sk.setOnClickListener {
-            shift = !shift
+            val now = android.os.SystemClock.uptimeMillis()
+            if (shiftLock) {
+                shiftLock = false
+                shift = false
+            } else if (shift && now - lastShiftTap < 500L) {
+                shiftLock = true
+            } else {
+                shift = !shift
+            }
+            lastShiftTap = now
             render()
         }
         return sk
@@ -554,8 +594,8 @@ class AvroIME : InputMethodService() {
         }
         return cornerKey(disp(ch), corner, w) {
             typeBangla(ch)
-            if (shift || alt) {
-                shift = false
+            if ((shift && !shiftLock) || alt) {
+                if (!shiftLock) shift = false
                 alt = false
                 render()
             }
@@ -624,7 +664,7 @@ class AvroIME : InputMethodService() {
         val dc = if (sh || symOpen) "" else dandaCorner
         val danda = cornerKey(dm, dc, 1f) {
             commitRaw(dm)
-            if (shift) {
+            if (shift && !shiftLock) {
                 shift = false
                 render()
             }
