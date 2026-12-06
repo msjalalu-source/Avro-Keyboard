@@ -817,6 +817,9 @@ class AvroIME : InputMethodService() {
     private fun isBnLetter(c: Char): Boolean =
         (c in '\u0995'..'\u09B9') || c == '\u09DC' || c == '\u09DD' || c == '\u09DF'
 
+    private fun isLetterUnit(c: String): Boolean =
+        c.isNotEmpty() && isBnLetter(c[0]) && (c.length == 1 || (c.length == 2 && c[1] == '\u09BC'))
+
     private fun flushKar() {
         val k = karKar
         if (k != null && (karPhase == 1 || karPhase == 3)) currentInputConnection?.commitText(k, 1)
@@ -835,7 +838,7 @@ class AvroIME : InputMethodService() {
         val ic = currentInputConnection ?: return
         val kar = karKar
         if (kar != null && karPhase == 1) {
-            if (ch.length == 1 && isBnLetter(ch[0])) {
+            if (isLetterUnit(ch)) {
                 ic.commitText(ch + kar, 1)
                 karPhase = 2
                 return
@@ -869,7 +872,7 @@ class AvroIME : InputMethodService() {
             karPhase = 0
             karKar = null
         } else if (kar != null && karPhase == 3) {
-            if (ch.length == 1 && isBnLetter(ch[0])) {
+            if (isLetterUnit(ch)) {
                 ic.commitText(ch + kar, 1)
                 karPhase = 2
                 return
