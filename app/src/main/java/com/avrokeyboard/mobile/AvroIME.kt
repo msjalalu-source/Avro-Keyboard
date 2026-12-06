@@ -452,8 +452,9 @@ class AvroIME : InputMethodService() {
     }
 
     private fun pinListView(): View {
+        val listH = dp(150 + (if (numOpen) 50 else 0) - 44)
         val sv = android.widget.ScrollView(this)
-        sv.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(150))
+        sv.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, listH)
         val col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
         if (pins.isEmpty()) {
@@ -462,7 +463,7 @@ class AvroIME : InputMethodService() {
             e.textSize = 13f
             e.gravity = Gravity.CENTER
             e.setTextColor(th(0xFF9E9E9E.toInt()))
-            e.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(150))
+            e.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, listH)
             col.addView(e)
         }
         for (p in pins) {
