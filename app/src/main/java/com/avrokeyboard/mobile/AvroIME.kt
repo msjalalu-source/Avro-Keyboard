@@ -777,7 +777,25 @@ class AvroIME : InputMethodService() {
 
         val space = plainKey(if (banglaOn) lay.name else "English", if (symOpen) 3.4f else 3.2f, th(0xFF2C2C2E.toInt()), 13f)
         space.setTextColor(th(0xFF9E9E9E.toInt()))
-        space.setOnClickListener { commitRaw(" ") }
+        var spaceDownX = 0f
+        var spaceSwiped = false
+        space.setOnTouchListener { v, e ->
+            when (e.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    spaceDownX = e.x
+                    spaceSwiped = false
+                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (!spaceSwiped && Math.abs(e.x - spaceDownX) > dp(40)) {
+                        spaceSwiped = true
+                        ui.post { toggleBangla() }
+                    }
+                }
+            }
+            false
+        }
+        space.setOnClickListener { if (!spaceSwiped) commitRaw(" ") }
 
         val sh = shift && !symOpen
         val dandaMain = if (banglaOn) "\u0964" else "."
