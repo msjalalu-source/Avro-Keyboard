@@ -106,6 +106,12 @@ class MainActivity : Activity() {
         refreshSettings()
 
         box.addView(test, lp)
+        val credit = TextView(this)
+        credit.text = "Made by MD JALAL UDDIN"
+        credit.textSize = 13f
+        credit.gravity = android.view.Gravity.END
+        credit.setPadding(0, pad, 0, 0)
+        box.addView(credit, lp)
         val sv = android.widget.ScrollView(this)
         sv.addView(box)
         setContentView(sv)
