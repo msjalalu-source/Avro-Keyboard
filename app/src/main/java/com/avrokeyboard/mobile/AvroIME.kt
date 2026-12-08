@@ -1064,7 +1064,7 @@ class AvroIME : InputMethodService() {
         }
         val vowel = karToVowel[ch]
         if (vowel != null) {
-            if (prev == '\u09CD') {
+            if (prev == '\u09CD' && !(layouts.isNotEmpty() && layouts[current].name.startsWith("Bijoy"))) {
                 ic.deleteSurroundingText(1, 0)
                 ic.commitText(vowel, 1)
             } else {
