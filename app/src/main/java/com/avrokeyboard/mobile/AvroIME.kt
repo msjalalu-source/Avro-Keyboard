@@ -989,6 +989,11 @@ class AvroIME : InputMethodService() {
             flushKar()
         } else if (kar != null && karPhase == 2) {
             if (ch.startsWith("\u09CD")) {
+                if (ch.length == 1 && layouts.isNotEmpty() && layouts[current].name.startsWith("Bijoy")) {
+                    ic.commitText(ch, 1)
+                    karPhase = 4
+                    return
+                }
                 ic.deleteSurroundingText(1, 0)
                 if (ch.length == 1) {
                     ic.commitText(ch, 1)
@@ -1010,6 +1015,23 @@ class AvroIME : InputMethodService() {
                 ic.commitText("\u09CC", 1)
                 karPhase = 0
                 karKar = null
+                return
+            }
+            karPhase = 0
+            karKar = null
+        } else if (kar != null && karPhase == 4) {
+            val v4 = karToVowel[ch]
+            if (v4 != null) {
+                ic.deleteSurroundingText(1, 0)
+                ic.commitText(v4, 1)
+                karPhase = 0
+                karKar = null
+                return
+            }
+            if (isLetterUnit(ch)) {
+                ic.deleteSurroundingText(2, 0)
+                ic.commitText("\u09CD" + ch + kar, 1)
+                karPhase = 2
                 return
             }
             karPhase = 0
