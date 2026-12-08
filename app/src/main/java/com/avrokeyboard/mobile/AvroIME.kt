@@ -1055,7 +1055,7 @@ class AvroIME : InputMethodService() {
 
         val before1 = ic.getTextBeforeCursor(1, 0)
         val prev: Char? = if (before1 != null && before1.isNotEmpty()) before1[0] else null
-        val isPre = ch == "\u09BF" || ch == "\u09C7" || ch == "\u09C8"
+        val isPre = layouts.isNotEmpty() && layouts[current].name.startsWith("Bijoy") && (ch == "\u09BF" || ch == "\u09C7" || ch == "\u09C8")
         if (isPre && prev != '\u09CD') {
             karKar = ch
             karPhase = 1
