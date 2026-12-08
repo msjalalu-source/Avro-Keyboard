@@ -13,13 +13,13 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 class MainActivity : Activity() {
-    private val layoutTitles = listOf("\u099C\u09BE\u09A4\u09C0\u09AF\u09BC", "\u09AC\u09BF\u099C\u09AF\u09BC")
+    private val layoutTitles = listOf("\u099C\u09BE\u09A4\u09C0\u09AF\u09BC", "\u09AC\u09BF\u099C\u09AF\u09BC", "\u09AC\u09BF\u099C\u09AF\u09BC \u0995\u09AE")
     private val themeTitles = listOf("\u0997\u09BE\u09A2\u09BC", "\u09B9\u09BE\u09B2\u0995\u09BE", "\u09A8\u09C0\u09B2")
     private val themeBg = intArrayOf(0xFF2C2C2E.toInt(), 0xFFFFFFFF.toInt(), 0xFF1F4E6B.toInt())
     private val themeFg = intArrayOf(0xFFEDEDED.toInt(), 0xFF202124.toInt(), 0xFFFFFFFF.toInt())
     private val layoutBtns = ArrayList<Button>()
     private val themeBtns = ArrayList<Button>()
-    private val layoutIdx = IntArray(2)
+    private val layoutIdx = IntArray(3)
 
     private fun sectionLabel(text: String): TextView {
         val v = TextView(this)
@@ -67,7 +67,8 @@ class MainActivity : Activity() {
         box.addView(b2, lp)
         val files = assets.list("layouts")?.filter { it.endsWith(".json") }?.sorted() ?: emptyList()
         layoutIdx[0] = files.indexOfFirst { it.contains("jatiya") }.coerceAtLeast(0)
-        layoutIdx[1] = files.indexOfFirst { it.contains("bijoy") }.coerceAtLeast(0)
+        layoutIdx[1] = files.indexOfFirst { it == "bijoy.json" }.coerceAtLeast(0)
+        layoutIdx[2] = files.indexOfFirst { it == "zbijoy_com.json" }.coerceAtLeast(0)
 
         box.addView(sectionLabel("\u09B2\u09C7\u0986\u0989\u099F"), lp)
         val lrow = LinearLayout(this)

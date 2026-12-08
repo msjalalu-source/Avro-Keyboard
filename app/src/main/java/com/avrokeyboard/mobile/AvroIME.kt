@@ -372,7 +372,7 @@ class AvroIME : InputMethodService() {
         } else {
             if (numOpen) b.addView(row(lay, rowNumbers, 0f))
             b.addView(row(lay, rowTop, 0f))
-            b.addView(row(lay, rowMid, 0.5f))
+            if (lay.name == "Bijoy Com") b.addView(row(lay, rowMid + "OEM1", 0f)) else b.addView(row(lay, rowMid, 0.5f))
             b.addView(lowRow(lay))
         }
         b.addView(bottomRow(lay))
@@ -819,7 +819,7 @@ class AvroIME : InputMethodService() {
             if (!sendDefaultEditorAction(true)) currentInputConnection?.commitText("\n", 1)
         }
 
-        if (banglaOn && lay.name == "Bijoy") {
+        if (banglaOn && lay.name.startsWith("Bijoy")) {
             l.addView(sw)
             l.addView(globe)
             l.addView(space)
@@ -958,7 +958,7 @@ class AvroIME : InputMethodService() {
             c == '\u09BC' || c == '\u0981'
 
     private fun isBnLetter(c: Char): Boolean =
-        (c in '\u0995'..'\u09B9') || c == '\u09DC' || c == '\u09DD' || c == '\u09DF'
+        (c in '\u0995'..'\u09B9') || c == '\u09DC' || c == '\u09DD' || c == '\u09DF' || c == '\u09CE'
 
     private fun isLetterUnit(c: String): Boolean =
         c.isNotEmpty() && isBnLetter(c[0]) && (c.length == 1 || (c.length == 2 && c[1] == '\u09BC'))
@@ -1015,7 +1015,7 @@ class AvroIME : InputMethodService() {
             karPhase = 0
             karKar = null
         } else if (kar != null && karPhase == 3) {
-            val v3 = if (layouts.isNotEmpty() && layouts[current].name == "Bijoy") karToVowel[ch] else null
+            val v3 = if (layouts.isNotEmpty() && layouts[current].name.startsWith("Bijoy")) karToVowel[ch] else null
             if (v3 != null) {
                 ic.deleteSurroundingText(1, 0)
                 ic.commitText(kar + v3, 1)
