@@ -510,6 +510,9 @@ class AvroIME : InputMethodService() {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
+        if (karPhase == 1) currentInputConnection?.commitText("", 1)
+        karPhase = 0
+        karKar = null
         if (listening) stopVoice()
     }
 
@@ -1012,6 +1015,14 @@ class AvroIME : InputMethodService() {
             karPhase = 0
             karKar = null
         } else if (kar != null && karPhase == 3) {
+            val v3 = karToVowel[ch]
+            if (v3 != null) {
+                ic.deleteSurroundingText(1, 0)
+                ic.commitText(kar + v3, 1)
+                karPhase = 0
+                karKar = null
+                return
+            }
             if (isLetterUnit(ch)) {
                 ic.commitText(ch + kar, 1)
                 karPhase = 2
