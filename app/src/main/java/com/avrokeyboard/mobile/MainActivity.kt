@@ -73,7 +73,7 @@ class MainActivity : Activity() {
         box.addView(sectionLabel("\u09B2\u09C7\u0986\u0989\u099F"), lp)
         val lrow = LinearLayout(this)
         lrow.orientation = LinearLayout.HORIZONTAL
-        for (i in 0 until 2) {
+        for (i in 0 until 3) {
             val bt = Button(this)
             bt.setOnClickListener {
                 getSharedPreferences("avro", MODE_PRIVATE).edit().putInt("layout", layoutIdx[i]).apply()
