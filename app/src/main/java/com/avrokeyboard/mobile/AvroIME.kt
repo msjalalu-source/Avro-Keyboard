@@ -1015,7 +1015,7 @@ class AvroIME : InputMethodService() {
             karPhase = 0
             karKar = null
         } else if (kar != null && karPhase == 3) {
-            val v3 = karToVowel[ch]
+            val v3 = if (layouts.isNotEmpty() && layouts[current].name == "Bijoy") karToVowel[ch] else null
             if (v3 != null) {
                 ic.deleteSurroundingText(1, 0)
                 ic.commitText(kar + v3, 1)
