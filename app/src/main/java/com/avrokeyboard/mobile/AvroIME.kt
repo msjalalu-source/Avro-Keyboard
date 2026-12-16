@@ -297,6 +297,7 @@ class AvroIME : InputMethodService() {
             micWrap.addView(mic)
             micWrap.setOnClickListener { micClick() }
             l.addView(micWrap)
+            if (arabicOn()) a.visibility = View.INVISIBLE
             l.addView(a)
         }
         return l
@@ -350,6 +351,24 @@ class AvroIME : InputMethodService() {
         return l
     }
 
+    private fun arabicOn(): Boolean =
+        banglaOn && layouts.isNotEmpty() && layouts[current].name == "\u0627\u0644\u0639\u0631\u0628\u064A\u0629"
+
+    private fun arabicRows(b: LinearLayout, lay: KeyLayout) {
+        b.addView(row(lay, listOf("OEM3") + rowNumbers, 0.5f))
+        b.addView(row(lay, rowTop + listOf("OEM4", "OEM6"), 0f))
+        b.addView(row(lay, rowMid + listOf("OEM1", "OEM7"), 0.5f))
+        val l = newRow()
+        val sk = shiftKey()
+        (sk.layoutParams as LinearLayout.LayoutParams).weight = 1f
+        l.addView(sk)
+        for (n in rowLow + "OEM2") l.addView(charKey(lay, n, 1f))
+        val bk = backKey()
+        (bk.layoutParams as LinearLayout.LayoutParams).weight = 1f
+        l.addView(bk)
+        b.addView(l)
+    }
+
     private fun render() {
         val b = board ?: return
         pruneClips()
@@ -365,10 +384,12 @@ class AvroIME : InputMethodService() {
         if (pinOpen) {
             b.addView(pinBoxRow())
             b.addView(pinListView())
-        } else if (symOpen && banglaOn) {
+        } else if (symOpen && banglaOn && !arabicOn()) {
             bijoySymbolRows(b)
         } else if (symOpen) {
             englishSymbolRows(b)
+        } else if (arabicOn()) {
+            arabicRows(b, lay)
         } else {
             if (numOpen) b.addView(row(lay, rowNumbers, 0f))
             b.addView(row(lay, rowTop, 0f))
@@ -576,7 +597,7 @@ class AvroIME : InputMethodService() {
     }
 
     private fun pinListView(): View {
-        val listH = dp(150 + (if (numOpen) 50 else 0) - 44)
+        val listH = dp(150 + (if (arabicOn()) 50 else if (numOpen) 50 else 0) - 44)
         val sv = android.widget.ScrollView(this)
         sv.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, listH)
         val col = LinearLayout(this)
@@ -770,7 +791,7 @@ class AvroIME : InputMethodService() {
         val globe = plainKey("\uD83C\uDF10", 1.3f, dark, 20f)
         globe.setOnClickListener { toggleBangla() }
 
-        val sw = plainKey(if (symOpen) (if (banglaOn) "\u0985\u0986" else "ABC") else "123", 1.3f, dark, 14f)
+        val sw = plainKey(if (symOpen) (if (arabicOn()) "\u0623\u0628" else if (banglaOn) "\u0985\u0986" else "ABC") else "123", 1.3f, dark, 14f)
         sw.setOnClickListener {
             flushKar()
             pinOpen = false
@@ -819,6 +840,14 @@ class AvroIME : InputMethodService() {
             if (!sendDefaultEditorAction(true)) currentInputConnection?.commitText("\n", 1)
         }
 
+        if (arabicOn()) {
+            l.addView(sw)
+            l.addView(globe)
+            l.addView(space)
+            for (c in listOf("\u060C", ".")) l.addView(cornerKey(c, "", 1f) { commitRaw(c) })
+            l.addView(enter)
+            return l
+        }
         if (banglaOn && lay.name.startsWith("Bijoy")) {
             l.addView(sw)
             l.addView(globe)

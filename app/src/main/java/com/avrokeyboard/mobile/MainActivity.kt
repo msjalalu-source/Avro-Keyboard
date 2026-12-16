@@ -13,13 +13,13 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 class MainActivity : Activity() {
-    private val layoutTitles = listOf("\u099C\u09BE\u09A4\u09C0\u09AF\u09BC", "\u09AC\u09BF\u099C\u09AF\u09BC", "\u09AC\u09BF\u099C\u09AF\u09BC \u0995\u09AE")
+    private val layoutTitles = listOf("\u099C\u09BE\u09A4\u09C0\u09AF\u09BC", "\u09AC\u09BF\u099C\u09AF\u09BC", "\u09AC\u09BF\u099C\u09AF\u09BC \u0995\u09AE", "\u0986\u09B0\u09AC\u09BF")
     private val themeTitles = listOf("\u0997\u09BE\u09A2\u09BC", "\u09B9\u09BE\u09B2\u0995\u09BE", "\u09A8\u09C0\u09B2")
     private val themeBg = intArrayOf(0xFF2C2C2E.toInt(), 0xFFFFFFFF.toInt(), 0xFF1F4E6B.toInt())
     private val themeFg = intArrayOf(0xFFEDEDED.toInt(), 0xFF202124.toInt(), 0xFFFFFFFF.toInt())
     private val layoutBtns = ArrayList<Button>()
     private val themeBtns = ArrayList<Button>()
-    private val layoutIdx = IntArray(3)
+    private val layoutIdx = IntArray(4)
 
     private fun sectionLabel(text: String): TextView {
         val v = TextView(this)
@@ -70,10 +70,12 @@ class MainActivity : Activity() {
         layoutIdx[1] = files.indexOfFirst { it == "bijoy.json" }.coerceAtLeast(0)
         layoutIdx[2] = files.indexOfFirst { it == "zbijoy_com.json" }.coerceAtLeast(0)
 
+        layoutIdx[3] = files.indexOfFirst { it == "zz_arabic.json" }.coerceAtLeast(0)
+
         box.addView(sectionLabel("\u09B2\u09C7\u0986\u0989\u099F"), lp)
         val lrow = LinearLayout(this)
         lrow.orientation = LinearLayout.HORIZONTAL
-        for (i in 0 until 3) {
+        for (i in 0 until 4) {
             val bt = Button(this)
             bt.setOnClickListener {
                 getSharedPreferences("avro", MODE_PRIVATE).edit().putInt("layout", layoutIdx[i]).apply()
