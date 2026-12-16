@@ -118,7 +118,7 @@ class AvroIME : InputMethodService() {
     private var symOpen = false
     private val clips = ArrayList<String>()
     private val clipTimes = HashMap<String, Long>()
-    private val clipLife = 120000L
+    private val clipLife = 300000L
     private val clipExpiry = Runnable { if (isInputViewShown) render() }
     private var pinOpen = false
     private var listening = false
