@@ -194,10 +194,8 @@ class AvroIME : InputMethodService() {
             f.addView(c, clp)
         }
         if (main.isNotEmpty()) {
-            f.setOnClickListener { v ->
-                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                onTap()
-            }
+            f.setOnClickListener { onTap() }
+            onPress(f, onTap)
         } else {
             f.alpha = 0.4f
         }
@@ -367,6 +365,20 @@ class AvroIME : InputMethodService() {
         (bk.layoutParams as LinearLayout.LayoutParams).weight = 1f
         l.addView(bk)
         b.addView(l)
+    }
+
+    private fun onPress(v: View, action: () -> Unit) {
+        v.setOnTouchListener { view, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    view.isPressed = true
+                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    action()
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> view.isPressed = false
+            }
+            true
+        }
     }
 
     private fun render() {
@@ -704,7 +716,7 @@ class AvroIME : InputMethodService() {
     private fun shiftKey(): TextView {
         val col = if (shiftLock) th(0xFFF57C00.toInt()) else if (shift) th(0xFF00897B.toInt()) else th(0xFF1E1E20.toInt())
         val sk = plainKey("\u21E7", 1.4f, col, 22f)
-        sk.setOnClickListener {
+        onPress(sk) {
             val now = android.os.SystemClock.uptimeMillis()
             if (shiftLock) {
                 shiftLock = false
@@ -789,10 +801,10 @@ class AvroIME : InputMethodService() {
         val dark = th(0xFF1E1E20.toInt())
 
         val globe = plainKey("\uD83C\uDF10", 1.3f, dark, 20f)
-        globe.setOnClickListener { toggleBangla() }
+        onPress(globe) { toggleBangla() }
 
         val sw = plainKey(if (symOpen) (if (arabicOn()) "\u0623\u0628" else if (banglaOn) "\u0985\u0986" else "ABC") else "123", 1.3f, dark, 14f)
-        sw.setOnClickListener {
+        onPress(sw) {
             flushKar()
             pinOpen = false
             symOpen = !symOpen
@@ -835,7 +847,7 @@ class AvroIME : InputMethodService() {
         }
 
         val enter = plainKey("\u21B5", 1.6f, dark, 22f)
-        enter.setOnClickListener {
+        onPress(enter) {
             flushKar()
             if (!sendDefaultEditorAction(true)) currentInputConnection?.commitText("\n", 1)
         }
