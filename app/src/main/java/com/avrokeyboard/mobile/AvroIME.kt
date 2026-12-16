@@ -169,7 +169,7 @@ class AvroIME : InputMethodService() {
         return t
     }
 
-    private fun cornerKey(main: String, corner: String, w: Float, onTap: () -> Unit): View {
+    private fun cornerKey(main: String, corner: String, w: Float, onHold: (() -> Unit)? = null, onTap: () -> Unit): View {
         val f = android.widget.FrameLayout(this)
         val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, w)
         lp.setMargins(dp(2), dp(2), dp(2), dp(2))
@@ -195,7 +195,7 @@ class AvroIME : InputMethodService() {
         }
         if (main.isNotEmpty()) {
             f.setOnClickListener { onTap() }
-            onPress(f, onTap)
+            if (onHold == null) onPress(f, onTap) else onPressHold(f, onTap, onHold)
         } else {
             f.alpha = 0.4f
         }
@@ -371,11 +371,51 @@ class AvroIME : InputMethodService() {
         v.setOnTouchListener { view, e ->
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    firePending()
                     view.isPressed = true
                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     action()
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> view.isPressed = false
+            }
+            true
+        }
+    }
+
+    private var pendingTap: (() -> Unit)? = null
+    private var pendingHold: Runnable? = null
+
+    private fun firePending() {
+        pendingHold?.let { ui.removeCallbacks(it) }
+        pendingHold = null
+        val t = pendingTap
+        pendingTap = null
+        t?.invoke()
+    }
+
+    private fun onPressHold(v: View, tap: () -> Unit, hold: () -> Unit) {
+        v.setOnTouchListener { view, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    firePending()
+                    view.isPressed = true
+                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    val h = Runnable {
+                        if (pendingTap === tap) {
+                            pendingTap = null
+                            pendingHold = null
+                            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                            hold()
+                        }
+                    }
+                    pendingTap = tap
+                    pendingHold = h
+                    ui.postDelayed(h, 400)
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    view.isPressed = false
+                    if (pendingTap === tap) firePending()
+                }
             }
             true
         }
@@ -420,7 +460,9 @@ class AvroIME : InputMethodService() {
         for (c in listOf("!", "@", "#", "\u09F3", "%", "^", "&", "*")) r2.addView(cornerKey(c, "", 1f) { commitRaw(c) })
         val khanda = if (shift) "\u0983" else "\u09CE"
         val khandaCorner = if (shift) "" else "\u0983"
-        r2.addView(cornerKey(khanda, khandaCorner, 1f) {
+        var khandaHold: (() -> Unit)? = null
+        if (!shift) khandaHold = { commitRaw("\u0983") }
+        r2.addView(cornerKey(khanda, khandaCorner, 1f, khandaHold) {
             commitRaw(khanda)
             if (shift && !shiftLock) {
                 shift = false
@@ -750,7 +792,12 @@ class AvroIME : InputMethodService() {
             val englishLetter = !banglaOn && name.length == 1 && name[0].isLetter()
             if (!englishLetter && sh.isNotEmpty() && sh != ch) corner = disp(sh)
         }
-        return cornerKey(disp(ch), corner, w) {
+        var hold: (() -> Unit)? = null
+        if (!shift && !alt) {
+            val up = charFor(lay, name, 1)
+            if (up.isNotEmpty() && up != ch) hold = { typeBangla(up) }
+        }
+        return cornerKey(disp(ch), corner, w, hold) {
             typeBangla(ch)
             if ((shift && !shiftLock) || alt) {
                 if (!shiftLock) shift = false
@@ -767,6 +814,7 @@ class AvroIME : InputMethodService() {
             when (e.action) {
                 MotionEvent.ACTION_DOWN -> {
                     v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    firePending()
                     deleteOne()
                     ui.postDelayed(repeatDelete, 400)
                 }
@@ -818,6 +866,7 @@ class AvroIME : InputMethodService() {
         space.setOnTouchListener { v, e ->
             when (e.action) {
                 MotionEvent.ACTION_DOWN -> {
+                    firePending()
                     spaceDownX = e.x
                     spaceSwiped = false
                     v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -838,7 +887,9 @@ class AvroIME : InputMethodService() {
         val dandaCorner = if (banglaOn) "." else "?"
         val dm = if (sh) dandaCorner else dandaMain
         val dc = if (sh || symOpen) "" else dandaCorner
-        val danda = cornerKey(dm, dc, 1f) {
+        var dandaHold: (() -> Unit)? = null
+        if (!sh && !symOpen) dandaHold = { commitRaw(dandaCorner) }
+        val danda = cornerKey(dm, dc, 1f, dandaHold) {
             commitRaw(dm)
             if (shift && !shiftLock) {
                 shift = false
