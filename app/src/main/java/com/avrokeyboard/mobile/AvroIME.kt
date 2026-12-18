@@ -60,6 +60,7 @@ class AvroIME : InputMethodService() {
         current = getSharedPreferences("avro", MODE_PRIVATE).getInt("layout", 0)
         if (current !in layouts.indices) current = 0
         loadPins()
+        loadBlockedWords()
     }
 
     override fun onCreateInputView(): View {
@@ -900,6 +901,7 @@ class AvroIME : InputMethodService() {
         val enter = plainKey("\u21B5", 1.6f, dark, 22f)
         onPress(enter) {
             flushKar()
+            if (stripBlocked()) return@onPress
             if (!sendDefaultEditorAction(true)) currentInputConnection?.commitText("\n", 1)
         }
 
@@ -965,6 +967,8 @@ class AvroIME : InputMethodService() {
 
     private fun toggleBangla() {
         flushKar()
+        symOpen = false
+        pinOpen = false
         // mode cycle: English -> first layout -> next layout ... -> English
         banglaOn = !banglaOn
         render()
@@ -1062,8 +1066,45 @@ class AvroIME : InputMethodService() {
         karKar = null
     }
 
+    private val blockedWords = HashSet<String>()
+
+    private fun normWord(s: String): String {
+        val sb = StringBuilder()
+        for (c in s) {
+            val t = Character.getType(c)
+            if (Character.isLetterOrDigit(c) || t == Character.NON_SPACING_MARK.toInt() || t == Character.COMBINING_SPACING_MARK.toInt()) {
+                sb.append(Character.toLowerCase(c))
+            }
+        }
+        return sb.toString()
+    }
+
+    private fun loadBlockedWords() {
+        try {
+            assets.open("blocked_words.txt").bufferedReader(Charsets.UTF_8).useLines { lines ->
+                for (line in lines) {
+                    val w = normWord(line)
+                    if (w.isNotEmpty()) blockedWords.add(w)
+                }
+            }
+        } catch (e: Exception) {
+        }
+    }
+
+    private fun stripBlocked(): Boolean {
+        if (blockedWords.isEmpty()) return false
+        val ic = currentInputConnection ?: return false
+        val before = ic.getTextBeforeCursor(40, 0)?.toString() ?: return false
+        val token = before.substring(before.indexOfLast { it.isWhitespace() } + 1)
+        if (token.isEmpty() || !blockedWords.contains(normWord(token))) return false
+        ic.deleteSurroundingText(token.length, 0)
+        Toast.makeText(this, "এই শব্দ লেখা যাবে না", Toast.LENGTH_SHORT).show()
+        return true
+    }
+
     private fun commitRaw(s: String) {
         flushKar()
+        if (s.isNotEmpty() && !Character.isLetterOrDigit(s[0]) && stripBlocked()) return
         currentInputConnection?.commitText(s, 1)
     }
 
