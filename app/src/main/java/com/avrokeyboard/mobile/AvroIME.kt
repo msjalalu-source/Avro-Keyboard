@@ -1109,6 +1109,25 @@ class AvroIME : InputMethodService() {
     }
 
     private fun typeBangla(ch: String) {
+        typeBanglaRaw(ch)
+        liveBlock()
+    }
+
+    private fun liveBlock() {
+        if (blockedWords.isEmpty() || karPhase == 1 || karPhase == 3) return
+        val ic = currentInputConnection ?: return
+        val before = ic.getTextBeforeCursor(40, 0)?.toString() ?: return
+        val token = before.substring(before.indexOfLast { it.isWhitespace() } + 1)
+        if (token.isEmpty()) return
+        val n = normWord(token)
+        if (n == "x" || !blockedWords.contains(n)) return
+        ic.deleteSurroundingText(token.length, 0)
+        karPhase = 0
+        karKar = null
+        Toast.makeText(this, "এই শব্দ লেখা যাবে না", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun typeBanglaRaw(ch: String) {
         // BIJOY_ORDER
         // VOWEL_G_ONLY
         val ic = currentInputConnection ?: return
