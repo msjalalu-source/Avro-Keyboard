@@ -698,12 +698,22 @@ class AvroIME : InputMethodService() {
         return sv
     }
 
+    private var sym2 = false
+
     private fun englishSymbolRows(b: LinearLayout) {
-        b.addView(symKeys("1234567890".map { it.toString() }))
-        b.addView(symKeys(listOf("@", "#", "\u00A3", "_", "&", "-", "+", "(", ")", "/")))
+        val first = if (sym2) "~`|•√π÷×¶∆" else "1234567890"
+        val second = if (sym2) "\$¢€¥^°={}\\" else "@#£_&-+()/"
+        val third = if (sym2) "%©®[]<>" else "*\"':;!?"
+        b.addView(symKeys(first.map { it.toString() }))
+        b.addView(symKeys(second.map { it.toString() }))
         val r3 = newRow()
-        r3.addView(plainKey("=\\<", 1.4f, th(0xFF1E1E20.toInt()), 14f))
-        for (c in listOf("*", "\"", "'", ":", ";", "!", "?")) r3.addView(cornerKey(c, "", 1f) { commitRaw(c) })
+        val more = plainKey(if (sym2) "?123" else "=\\<", 1.4f, th(0xFF1E1E20.toInt()), 14f)
+        onPress(more) {
+            sym2 = !sym2
+            render()
+        }
+        r3.addView(more)
+        for (c in third) r3.addView(cornerKey(c.toString(), "", 1f) { commitRaw(c.toString()) })
         r3.addView(backKey())
         b.addView(r3)
     }
@@ -857,10 +867,11 @@ class AvroIME : InputMethodService() {
             flushKar()
             pinOpen = false
             symOpen = !symOpen
+            sym2 = false
             render()
         }
 
-        val space = plainKey(if (banglaOn) lay.name else "English", if (symOpen) 3.4f else 3.2f, th(0xFF2C2C2E.toInt()), 13f)
+        val space = plainKey(if (banglaOn) lay.name else "English", 3.2f, th(0xFF2C2C2E.toInt()), 13f)
         space.setTextColor(th(0xFF9E9E9E.toInt()))
         var spaceDownX = 0f
         var spaceSwiped = false
