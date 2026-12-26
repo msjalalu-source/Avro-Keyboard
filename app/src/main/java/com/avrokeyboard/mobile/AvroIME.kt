@@ -203,20 +203,26 @@ class AvroIME : InputMethodService() {
         return f
     }
 
-    private fun clipChip(t: String): View {
+    private fun clipChip(t: String, big: Boolean): View {
         val s = t.trim().replace("\n", " ")
-        val short = if (s.codePointCount(0, s.length) > 3) s.substring(0, s.offsetByCodePoints(0, 3)) + "\u2026" else s
+        val max = if (big) 14 else 3
+        val short = if (s.codePointCount(0, s.length) > max) s.substring(0, s.offsetByCodePoints(0, max)) + "\u2026" else s
         val v = TextView(this)
-        v.text = short
+        v.text = if (big) "\uD83D\uDCCB " + short else short
+        v.ellipsize = android.text.TextUtils.TruncateAt.END
         v.textSize = 12f
         v.maxLines = 1
         v.gravity = Gravity.CENTER
         v.setTextColor(th(0xFFEDEDED.toInt()))
-        v.background = keyDrawable(th(0xFF2C2C2E.toInt()))
+        v.background = android.graphics.drawable.GradientDrawable().apply {
+            setColor(th(0xFF2C2C2E.toInt()))
+            cornerRadius = dp(14).toFloat()
+        }
+        v.setPadding(dp(4), 0, dp(4), 0)
         v.isClickable = true
-        val lp = LinearLayout.LayoutParams(0, dp(24), 1f)
+        val lp = LinearLayout.LayoutParams(0, dp(28), if (big) 3f else 1f)
         lp.gravity = Gravity.CENTER_VERTICAL
-        lp.setMargins(dp(2), 0, dp(2), 0)
+        lp.setMargins(if (big) dp(12) else dp(2), 0, dp(2), 0)
         v.layoutParams = lp
         v.setOnClickListener { x ->
             x.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -233,11 +239,12 @@ class AvroIME : InputMethodService() {
         if (!hideClips) {
             for (c in clips) {
                 if (n >= 3) break
-                l.addView(clipChip(c))
+                l.addView(clipChip(c, n == 0))
                 n++
             }
         }
-        l.addView(spacer((if (symOpen) 9 - n else 6 - n).toFloat()))
+        val used = if (n > 0) n + 2 else 0
+        l.addView(spacer((if (symOpen) 9 - used else 6 - used).toFloat()))
         if (symOpen) {
             l.addView(spacer(1f))
         } else {
